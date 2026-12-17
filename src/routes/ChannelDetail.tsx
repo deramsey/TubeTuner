@@ -1,4 +1,4 @@
-import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useState } from 'react';
 import type { Lineup, ScheduleResponse } from '../../shared/contract';
 import { Button, ChannelBadge, Chip, ProgressBar } from '../components';
@@ -43,10 +43,14 @@ export default function ChannelDetail() {
     return <section className="empty-state"><h1>Channel not found</h1><Button onClick={() => navigate(`/browse${location.search}`)}>Browse channels</Button></section>;
   }
 
+  const creators = channel.kind === 'mix'
+    ? (lineup?.channels ?? []).filter((item) => item.kind !== 'mix' && item.primaryGenre === channel.primaryGenre)
+    : [];
+
   return (
     <section className="channel-page">
       <header className="channel-hero">
-        <ChannelBadge number={channel.number} title={channel.title} accent={genre?.color ?? '#7c5cff'} avatarUrl={channel.avatarUrl} />
+        <ChannelBadge number={channel.number} title={channel.title} accent={genre?.color ?? '#7c5cff'} avatarUrl={channel.avatarUrl} mix={channel.kind === 'mix'} genreIcon={genre?.icon} />
         <div className="channel-hero__info">
           <span className="guide-header__kicker">CHANNEL {channel.number}</span>
           <h1>{channel.title}</h1>
@@ -58,12 +62,18 @@ export default function ChannelDetail() {
         <div className="channel-hero__actions">
           <Button variant="primary" onClick={() => navigate(`/c/${channel.number}${location.search}`)}>Watch live</Button>
           <Button variant="secondary" aria-pressed={favorite} onClick={toggleFavorite}>{favorite ? '★ Favorited' : '☆ Favorite'}</Button>
-          <a className="cw-button cw-button--ghost cw-button--md" href={channel.youtubeUrl} target="_blank" rel="noopener noreferrer">
+          {channel.kind !== 'mix' && channel.youtubeUrl && <a className="cw-button cw-button--ghost cw-button--md" href={channel.youtubeUrl} target="_blank" rel="noopener noreferrer">
             <img className="youtube-icon" src="/youtube-icon-16-white.svg" alt="" aria-hidden="true" />
             Open on YouTube ↗
-          </a>
+          </a>}
         </div>
       </header>
+      {channel.kind === 'mix' && <section className="mix-creators" aria-labelledby="mix-creators-heading">
+        <h2 id="mix-creators-heading">Creators in this mix</h2>
+        {creators.length
+          ? <ul>{creators.map((creator) => <li key={creator.id}><Link to={{ pathname: `/channel/${creator.number}`, search: location.search }}>{creator.title}</Link></li>)}</ul>
+          : <p>No creators are available in this genre right now.</p>}
+      </section>}
       <section className="schedule-section" aria-labelledby="schedule-heading">
         <div className="section-heading"><div><span className="guide-header__kicker">TODAY</span><h2 id="schedule-heading">Program schedule</h2></div></div>
         {time.error && !fixtureMode && <div className="route-error" role="alert"><p>{time.error.message}</p><Button onClick={time.retry}>Retry time sync</Button></div>}

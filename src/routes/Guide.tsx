@@ -48,7 +48,7 @@ export default function Guide() {
   }, []);
 
   const channels = useMemo(() => {
-    const source = fixtureMode ? fixtureGuideChannels : (lineup?.channels ?? []);
+    const source = fixtureMode ? fixtureGuideChannels : [...(lineup?.channels ?? [])].sort((a, b) => a.number - b.number);
     if (genre === 'favorites') return source.filter((channel) => favorites.includes(channel.number));
     if (genre !== 'all') return source.filter((channel) => channel.primaryGenre === genre || channel.genres.includes(genre));
     return source;
@@ -182,9 +182,9 @@ export default function Guide() {
                 const channelGenre = lineup?.genres.find((item) => item.slug === channel.primaryGenre) ?? fixtureLineup.genres[0]!;
                 return (
                   <div className="guide-row" role="row" aria-rowindex={rowIndex + 2} key={channel.id} style={{ transform: `translateY(${rowIndex * ROW_HEIGHT}px)` }}>
-                    <button className="guide-channel-cell" role="rowheader" aria-colindex={1} data-row={rowIndex} data-col={0} tabIndex={focusCell.row === rowIndex && focusCell.col === 0 ? 0 : -1} onFocus={() => setFocusCell({ row: rowIndex, col: 0 })} onClick={() => navigate(`/c/${channel.number}${location.search}`)}>
-                      <ChannelBadge number={channel.number} title={channel.title} accent={channelGenre.color} avatarUrl={channel.avatarUrl} />
-                      <span><strong>{channel.title}</strong><small>{channelGenre.name}</small></span>
+                    <button className="guide-channel-cell" style={channel.kind === 'mix' ? { boxShadow: `inset 3px 0 ${channelGenre.color}` } : undefined} role="rowheader" aria-label={`${channel.title}, channel ${channel.number}`} aria-colindex={1} data-row={rowIndex} data-col={0} tabIndex={focusCell.row === rowIndex && focusCell.col === 0 ? 0 : -1} onFocus={() => setFocusCell({ row: rowIndex, col: 0 })} onClick={() => navigate(`/c/${channel.number}${location.search}`)}>
+                      <ChannelBadge number={channel.number} title={channel.title} accent={channelGenre.color} avatarUrl={channel.avatarUrl} mix={channel.kind === 'mix'} genreIcon={channelGenre.icon} />
+                      <span><strong>{channel.title}</strong><small>{channel.kind === 'mix' && <b className="mix-pill">MIX</b>} {channelGenre.name}</small></span>
                     </button>
                     {ticks.map((tick) => {
                       const col = tick + 1;
