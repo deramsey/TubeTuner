@@ -309,16 +309,19 @@ describe('CouchWavePlayerEngine (MVP.md §7.5)', () => {
     ctx.engine.destroy();
   });
 
-  it('stops skipping after maxConsecutiveErrors to avoid infinite loops', async () => {
-    const ctx = setupEngine({ maxConsecutiveErrors: 2 });
+  it('caps consecutive skips at 3 by default and shows fallback message (MVP.md v1.4)', async () => {
+    const ctx = setupEngine();
     await ctx.mount();
     await ctx.engine.tune(101);
 
-    ctx.getHarness().triggerError(101);
+    ctx.getHarness().triggerError(101); // 1 -> skips to vid 2
     expect(ctx.engine.getState().videoId).toBe('vid_101_2');
-    ctx.getHarness().triggerError(101);
+    ctx.getHarness().triggerError(101); // 2 -> skips to vid 3
+    expect(ctx.engine.getState().videoId).toBe('vid_101_3');
+    ctx.getHarness().triggerError(101); // 3 -> cap hit
     expect(ctx.engine.getState().status).toBe('error');
     expect(ctx.engine.getState().errorCode).toBe(101);
+    expect(ctx.engine.getState().errorMessage).toBe("Can't play this channel right now.");
     ctx.engine.destroy();
   });
 
@@ -375,7 +378,7 @@ describe('CouchWavePlayerEngine (MVP.md §7.5)', () => {
     };
     vi.stubGlobal('document', fakeDoc);
 
-    const ctx = setupEngine({ hiddenPauseMs: 5_000, requireVisibilityForAutoplay: true });
+    const ctx = setupEngine({ requireVisibilityForAutoplay: true });
     const mountPromise = ctx.mount();
     await vi.advanceTimersByTimeAsync(0);
     await mountPromise;
@@ -383,10 +386,9 @@ describe('CouchWavePlayerEngine (MVP.md §7.5)', () => {
     await ctx.engine.tune(101);
     ctx.getHarness().triggerState(YTPlayerState.PLAYING);
 
-    // Hide tab -> pauses after 5s
+    // Hide tab -> pauses immediately by default (MVP.md v1.4)
     fakeDoc.visibilityState = 'hidden';
     for (const fn of listeners.get('visibilitychange') ?? []) fn();
-    await vi.advanceTimersByTimeAsync(5_000);
     expect(ctx.getHarness().player.pauseVideo).toHaveBeenCalled();
     expect(ctx.engine.getState().status).toBe('paused');
 
