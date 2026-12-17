@@ -5,6 +5,7 @@ import { Button, ChannelBadge, Chip, IconButton, ProgressBar, Toast } from '../c
 import { fixtureGenres, fixtureLineup, fixtureSlot, isFixtureMode } from '../lib/fixtures';
 import { useApiResource } from '../lib/api';
 import { readLocal, writeLocal } from '../lib/storage';
+import { lastChannel, recordTune, scheduleSleepExpiry, sleepMinutes, surpriseChannel, type SleepMinutes } from '../lib/viewerShortcuts';
 import { createPlayerEngine, type CouchWavePlayerEngine, type PlaybackState } from '../player';
 
 export default function Watch() {
@@ -19,9 +20,14 @@ export default function Watch() {
   const idleTimer = useRef<number | null>(null);
   const barHeld = useRef(false);
   const digitTimer = useRef<number | null>(null);
+  const sleepEndedRef = useRef(false);
   const [onboarded, setOnboarded] = useState(() => readLocal('onboarded', false));
   const [favorites, setFavorites] = useState<number[]>(() => readLocal('favorites', []));
-  const [recents, setRecents] = useState<number[]>(() => readLocal('recents', []));
+  const [recents, setRecents] = useState<number[]>(() => {
+    const saved = readLocal<number[]>('recents', []);
+    const last = readLocal<number | null>('lastChannel', null);
+    return last !== null && !saved.includes(last) ? [last, ...saved] : saved;
+  });
   const [storedNumber, setStoredNumber] = useState(() => {
     if (params.number && Number.isSafeInteger(Number(params.number))) return Number(params.number);
     return readLocal<number>('lastChannel', 101);
@@ -29,6 +35,11 @@ export default function Watch() {
   const [digitEntry, setDigitEntry] = useState('');
   const [fixtureStartOver, setFixtureStartOver] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [sleepChoice, setSleepChoice] = useState<SleepMinutes>(0);
+  const [sleepDeadline, setSleepDeadline] = useState<number | null>(null);
+  const [sleepRemaining, setSleepRemaining] = useState(0);
+  const [sleepEnded, setSleepEnded] = useState(false);
   const [barVisible, setBarVisible] = useState(true);
   const [playback, setPlayback] = useState<(PlaybackState & { creator?: SlotCreator }) | null>(null);
   const [playerError, setPlayerError] = useState<string | null>(null);
@@ -37,6 +48,7 @@ export default function Watch() {
   const lineupResult = useApiResource<Lineup>('/api/lineup', !fixtureMode);
   const lineup = fixtureMode ? fixtureLineup : lineupResult.data;
   const channelList = [...(lineup?.channels ?? [])].sort((a, b) => a.number - b.number);
+  const channelNumbers = channelList.map((item) => item.number);
   const playerReady = fixtureMode || Boolean(lineup?.channels.length);
 
   const routeNumber = params.number ? Number(params.number) : NaN;
@@ -44,6 +56,8 @@ export default function Watch() {
   const selectedNumber = lineup?.channels.some((item) => item.number === requestedNumber)
     ? requestedNumber
     : (lineup?.channels[0]?.number ?? requestedNumber);
+  const selectedNumberRef = useRef(selectedNumber);
+  const recentsRef = useRef(recents);
   const channel = lineup?.channels.find((item) => item.number === selectedNumber) ?? lineup?.channels[0];
   const genre = channel
     ? (lineup?.genres.find((item) => item.slug === channel.primaryGenre) ?? fixtureGenres[0]!)
@@ -76,10 +90,19 @@ export default function Watch() {
   const currentMuted = fixtureMode
     ? fixtureMuted
     : (playback?.muted ?? readLocal('settings', { startMuted: false }).startMuted);
+  const previousNumber = lastChannel(recents, selectedNumber, channelNumbers);
 
-  const rememberChannel = (number: number) => {
+  const currentSelection = () => {
+    const match = window.location.pathname.match(/^\/c\/(\d+)\/?$/);
+    const route = match ? Number(match[1]) : null;
+    return route !== null && channelNumbers.includes(route) ? route : selectedNumberRef.current;
+  };
+
+  const rememberChannel = (number: number, current: number) => {
     writeLocal('lastChannel', number);
-    const updated = [number, ...recents.filter((item) => item !== number)].slice(0, 20);
+    const updated = recordTune(recentsRef.current, current, number);
+    recentsRef.current = updated;
+    selectedNumberRef.current = number;
     setRecents(updated);
     writeLocal('recents', updated);
   };
@@ -87,12 +110,38 @@ export default function Watch() {
   const tune = (number: number) => {
     const nextChannel = lineup?.channels.find((item) => item.number === number);
     if (!nextChannel) return;
+    const current = currentSelection();
+    if (nextChannel.number === current) { setGuideOpen(false); return; }
     setStoredNumber(nextChannel.number);
     setFixtureStartOver(false);
-    rememberChannel(nextChannel.number);
+    rememberChannel(nextChannel.number, current);
     setGuideOpen(false);
     navigate(`/c/${nextChannel.number}${location.search}`, { replace: true });
     setPlayerError(null);
+  };
+
+  const surprise = () => {
+    const number = surpriseChannel(channelNumbers, currentSelection());
+    if (number !== undefined) tune(number);
+  };
+
+  const chooseSleep = (minutes: SleepMinutes) => {
+    setSleepChoice(minutes);
+    const duration = minutes * 60_000;
+    setSleepRemaining(duration);
+    setSleepDeadline(minutes ? Date.now() + duration : null);
+  };
+
+  const rejoinLive = () => {
+    sleepEndedRef.current = false;
+    setSleepEnded(false);
+    setFixtureStartOver(false);
+    const engine = engineRef.current;
+    if (!engine) return;
+    if (engine.getState().channelNumber === selectedNumber) engine.resume();
+    else void engine.tune(selectedNumber).catch((reason: unknown) => {
+      setPlayerError(reason instanceof Error ? reason.message : 'The channel could not be tuned.');
+    });
   };
 
   const surf = (delta: number) => {
@@ -163,7 +212,13 @@ export default function Watch() {
       },
     });
     engineRef.current = engine;
-    const unsubscribe = engine.subscribe(setPlayback);
+    const unsubscribe = engine.subscribe((state) => {
+      if (sleepEndedRef.current && (state.status === 'playing' || state.status === 'loading')) {
+        engine.pause();
+        return;
+      }
+      setPlayback(state);
+    });
     void engine.mount(playerRef.current).catch((reason: unknown) => {
       if (active) {
         setPlayerError(reason instanceof Error ? reason.message : 'The video player could not be initialized.');
@@ -179,7 +234,7 @@ export default function Watch() {
   }, [fixtureMode, onboarded, playerReady]);
 
   useEffect(() => {
-    if (!onboarded || fixtureMode || !channel || !engineRef.current) return;
+    if (!onboarded || fixtureMode || !channel || !engineRef.current || sleepEndedRef.current) return;
     let active = true;
     void engineRef.current.tune(channel.number).catch((reason: unknown) => {
       if (active) {
@@ -190,6 +245,23 @@ export default function Watch() {
   }, [channel, fixtureMode, onboarded]);
 
   useEffect(() => {
+    if (sleepDeadline === null) return;
+    const update = () => setSleepRemaining(Math.max(0, sleepDeadline - Date.now()));
+    const interval = window.setInterval(update, 1000);
+    const cancel = scheduleSleepExpiry(sleepDeadline, () => {
+      sleepEndedRef.current = true;
+      engineRef.current?.pause();
+      setSleepRemaining(0);
+      setSleepDeadline(null);
+      setSleepChoice(0);
+      setSleepEnded(true);
+      setBarVisible(true);
+    });
+    return () => { window.clearInterval(interval); cancel(); };
+  }, [sleepDeadline]);
+
+  useEffect(() => {
+    selectedNumberRef.current = selectedNumber;
     wakeBar();
     return () => {
       if (idleTimer.current) window.clearTimeout(idleTimer.current);
@@ -205,8 +277,24 @@ export default function Watch() {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.ctrlKey || event.metaKey || event.altKey) return;
+      if (event.target instanceof HTMLElement && (event.target.isContentEditable || event.target.matches('input, textarea'))) return;
+      if (event.target instanceof HTMLSelectElement) {
+        if (event.key.toLowerCase() === 'z') {
+          event.preventDefault();
+          chooseSleep(sleepMinutes[(sleepMinutes.indexOf(sleepChoice) + 1) % sleepMinutes.length]!);
+        }
+        return;
+      }
+      if (event.key === 'Escape' && helpOpen) { setHelpOpen(false); return; }
       if (event.key === 'Escape' && guideOpen) { setGuideOpen(false); return; }
       wakeBar();
+      if (event.target instanceof HTMLElement && event.target.closest('.watch-controls') && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) {
+        const controls = Array.from(event.target.closest('.watch-controls')!.querySelectorAll<HTMLElement>('button:not(:disabled), select:not(:disabled)'));
+        const index = controls.indexOf(event.target);
+        const step = event.key === 'ArrowUp' || event.key === 'ArrowLeft' ? -1 : 1;
+        if (index >= 0) { event.preventDefault(); controls[(index + step + controls.length) % controls.length]?.focus(); }
+        return;
+      }
       if (/^[0-9]$/.test(event.key)) {
         const nextEntry = `${digitEntry}${event.key}`.slice(-4);
         setDigitEntry(nextEntry);
@@ -221,8 +309,16 @@ export default function Watch() {
       if (event.key === 'ArrowDown') { event.preventDefault(); surf(-1); }
       if (event.key.toLowerCase() === 'g') toggleGuide();
       if (event.key.toLowerCase() === 'f') toggleFavorite();
-      if (event.key.toLowerCase() === 'l') { setFixtureStartOver(false); engineRef.current?.goLive(); }
-      if (event.key.toLowerCase() === 'r') { setFixtureStartOver(true); engineRef.current?.startOver(); }
+      if (event.key.toLowerCase() === 's') surprise();
+      if (event.key.toLowerCase() === 'b' || event.key === 'Backspace' || event.key === 'Last') {
+        event.preventDefault();
+        const previous = lastChannel(recentsRef.current, currentSelection(), channelNumbers);
+        if (previous !== undefined) tune(previous);
+      }
+      if (event.key.toLowerCase() === 'z') chooseSleep(sleepMinutes[(sleepMinutes.indexOf(sleepChoice) + 1) % sleepMinutes.length]!);
+      if (event.key === '?') setHelpOpen((open) => !open);
+      if (event.key.toLowerCase() === 'l' && !sleepEnded) { setFixtureStartOver(false); engineRef.current?.goLive(); }
+      if (event.key.toLowerCase() === 'r' && !sleepEnded) { setFixtureStartOver(true); engineRef.current?.startOver(); }
       if (event.key.toLowerCase() === 't') toggleFullscreen();
     };
     const onMouseMove = (event: MouseEvent) => {
@@ -277,7 +373,7 @@ export default function Watch() {
 
   return (
     <section className={`watch-layout ${guideOpen ? 'has-guide' : ''}`}>
-      <div className={`watch-stage ${barVisible ? 'bar-visible' : ''}`} ref={stageRef} data-testid="watch-stage">
+      <div className={`watch-stage ${barVisible || sleepEnded || helpOpen ? 'bar-visible' : ''}`} ref={stageRef} data-testid="watch-stage">
         <div className="watch-stage__player" data-testid="yt-player">
           <div
             className="player-stage"
@@ -315,6 +411,8 @@ export default function Watch() {
                 {activeSlot?.creator && <span>From {activeSlot.creator.title}</span>}
               </div>
               <ProgressBar value={progress} label="Program progress" />
+                {sleepDeadline !== null && <span className="sleep-status">Sleep in {Math.ceil(sleepRemaining / 60_000)} min</span>}
+                {sleepEnded && <div className="sleep-ended" role="status"><span>Sleep timer ended — press play to rejoin live</span><Button variant="primary" onClick={rejoinLive}>Play live</Button></div>}
               <div className="now-bar__next">
                 <span>Up next</span><strong>{activeNext?.title ?? '—'}</strong>
               </div>
@@ -330,8 +428,8 @@ export default function Watch() {
               {toast && <Toast message={toast} />}
             </div>
             <div className="watch-controls" aria-label="Playback controls">
-              <Button variant="ghost" size="sm" onClick={() => { setFixtureStartOver(true); engineRef.current?.startOver(); }}>Start Over</Button>
-              <Button variant={fixtureStartOver || playback?.mode === 'startover' ? 'secondary' : 'primary'} size="sm" onClick={() => { setFixtureStartOver(false); engineRef.current?.goLive(); }}>
+              <Button variant="ghost" size="sm" disabled={sleepEnded} onClick={() => { setFixtureStartOver(true); engineRef.current?.startOver(); }}>Start Over</Button>
+              <Button variant={fixtureStartOver || playback?.mode === 'startover' ? 'secondary' : 'primary'} size="sm" disabled={sleepEnded} onClick={() => { setFixtureStartOver(false); engineRef.current?.goLive(); }}>
                 {fixtureStartOver || playback?.mode === 'startover' ? 'Back to Live' : '● Live'}
               </Button>
               <IconButton label="Channel up" onClick={() => surf(1)}>▲</IconButton>
@@ -354,7 +452,22 @@ export default function Watch() {
                 {currentMuted ? '◉' : '♪'}
               </IconButton>
               <IconButton label="Toggle fullscreen" onClick={toggleFullscreen}>⛶</IconButton>
+              <Button onClick={surprise} disabled={channelList.length < 2}>Surprise me</Button>
+              <Button onClick={() => { if (previousNumber !== undefined) tune(previousNumber); }} disabled={previousNumber === undefined}>Last channel</Button>
+              <label className="sleep-control">Sleep
+                <select aria-label="Sleep timer" value={sleepChoice} onChange={(event) => {
+                  const choice = sleepMinutes.find((minutes) => minutes === Number(event.target.value));
+                  if (choice !== undefined) chooseSleep(choice);
+                }}>
+                  {sleepMinutes.map((minutes) => <option key={minutes} value={minutes}>{minutes ? `${minutes} min` : 'Off'}</option>)}
+                </select>
+              </label>
+              <Button onClick={() => setHelpOpen((open) => !open)} aria-expanded={helpOpen} aria-controls="watch-shortcuts">Help</Button>
             </div>
+            {helpOpen && <div className="watch-help" id="watch-shortcuts" role="region" aria-label="Keyboard shortcuts">
+              <strong>Keyboard shortcuts</strong>
+              <p>↑/↓ Channel · Digits Tune · G Guide · F Favorite · S Surprise me · B / Backspace Last channel · Z Sleep timer · L Live · R Start over · T Fullscreen · ? Help</p>
+            </div>}
           </div>
         </div>
       </div>
