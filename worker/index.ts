@@ -1,6 +1,9 @@
+import { WorkerEntrypoint } from 'cloudflare:workers';
 import { Hono } from 'hono';
-import type { WorkerEnv } from './env';
+import type { Bindings, WorkerEnv } from './env';
 import { ApiException, errorResponse, securityHeaders } from './http';
+import { publicRoutes } from './routes/public';
+import { prewarmSchedules } from './schedule/store';
 
 const app = new Hono<WorkerEnv>();
 app.use('*', async (c, next) => {
@@ -18,14 +21,38 @@ app.get('/api/time', (c) => {
   return c.json({ now: Date.now() });
 });
 
+app.route('/api', publicRoutes);
+
+export class SchedulePrewarmer extends WorkerEntrypoint<Bindings> {
+  async run(ids: string[], scheduledTime: number) {
+    await prewarmSchedules(this.env, ids, scheduledTime);
+  }
+}
+
+type CronContext = ExecutionContext & { exports: { SchedulePrewarmer: Pick<SchedulePrewarmer, 'run'> } };
+
 export default {
   fetch: app.fetch,
-  async scheduled(controller: ScheduledController): Promise<void> {
+  async scheduled(controller: ScheduledController, env: Bindings, ctx: CronContext): Promise<void> {
     switch (controller.cron) {
       case '*/10 * * * *': // TT-G3: ingestTick
       case '30 3 * * *': // TT-G3: refreshTick
-      case '0 20 * * *': // TT-C2: schedule prewarming
         return;
+      case '0 20 * * *': {
+        await env.DB.prepare('DELETE FROM schedule_snapshots WHERE expires_at <= ?').bind(Date.now()).run();
+        const { results } = await env.DB.prepare(
+          "SELECT id FROM channels WHERE enabled = 1 AND status = 'live' ORDER BY number",
+        ).all<{ id: string }>();
+        const ids = results.map(({ id }) => id);
+        // Split the catalog across invocations to keep cron CPU work bounded.
+        const batchSize = Math.max(10, Math.ceil(ids.length / 30));
+        const jobs: Promise<void>[] = [];
+        for (let i = 0; i < ids.length; i += batchSize) {
+          jobs.push(ctx.exports.SchedulePrewarmer.run(ids.slice(i, i + batchSize), controller.scheduledTime));
+        }
+        await Promise.all(jobs);
+        return;
+      }
       default:
         console.warn('Unrecognized cron', controller.cron);
     }
