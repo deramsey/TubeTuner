@@ -31,6 +31,7 @@ export interface IngestEnvVars {
   REFRESH_EXPIRE_DAYS?: string | number;
   REFRESH_MAX_VIDEOS?: string | number;
   REFRESH_MAX_CHANNELS?: string | number;
+  VIDEO_TOUCH_MIN_AGE_DAYS?: string | number;
 }
 
 export interface IngestConfig {
@@ -45,6 +46,8 @@ export interface IngestConfig {
   refreshExpireDays: number;
   refreshMaxVideos: number;
   refreshMaxChannels: number;
+  /** Skip rewriting last_checked_at when an unchanged video was checked more recently than this (default 7d; TT-G11). */
+  lastCheckedMinAgeMs: number;
   now: () => number;
 }
 
@@ -78,6 +81,7 @@ export function resolveIngestConfig(
     refreshExpireDays: parsePositiveInt(env.REFRESH_EXPIRE_DAYS, 30),
     refreshMaxVideos: parsePositiveInt(env.REFRESH_MAX_VIDEOS, 150),
     refreshMaxChannels: parsePositiveInt(env.REFRESH_MAX_CHANNELS, 5),
+    lastCheckedMinAgeMs: parsePositiveInt(env.VIDEO_TOUCH_MIN_AGE_DAYS, 7) * MS_PER_DAY,
     now: () => Date.now(),
   };
 

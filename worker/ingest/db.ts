@@ -127,8 +127,25 @@ export async function findExistingVideoIds(
   return found;
 }
 
-export async function upsertVideos(db: D1Database, rows: readonly VideoUpsertRow[]): Promise<void> {
-  if (rows.length === 0) return;
+export interface UpsertVideosOptions {
+  /** Only bump last_checked_at when existing last_checked_at is at least this old (default 7 days; TT-G11). */
+  lastCheckedMinAgeMs?: number;
+  /** Always update last_checked_at (used by refreshTick / flagged rechecks). */
+  forceTouchCheckedAt?: boolean;
+}
+
+const DEFAULT_LAST_CHECKED_MIN_AGE_MS = 7 * 86_400_000;
+
+export async function upsertVideos(
+  db: D1Database,
+  rows: readonly VideoUpsertRow[],
+  options: UpsertVideosOptions = {},
+): Promise<number> {
+  if (rows.length === 0) return 0;
+
+  const minAgeMs = options.forceTouchCheckedAt
+    ? 0
+    : Math.max(0, Math.floor(options.lastCheckedMinAgeMs ?? DEFAULT_LAST_CHECKED_MIN_AGE_MS));
 
   const statements: D1PreparedStatement[] = [];
   for (let i = 0; i < rows.length; i += VIDEO_UPSERT_CHUNK_SIZE) {
@@ -150,7 +167,18 @@ export async function upsertVideos(db: D1Database, rows: readonly VideoUpsertRow
       );
     }
 
-    const reportClause = resetReports ? ', report_count = 0' : '';
+    const reportSet = resetReports ? ', report_count = 0' : '';
+    const reportWhere = resetReports ? ' OR videos.report_count != 0' : '';
+    const checkedExpr =
+      minAgeMs === 0
+        ? 'excluded.last_checked_at'
+        : `CASE WHEN videos.last_checked_at <= excluded.last_checked_at - ${minAgeMs} THEN excluded.last_checked_at ELSE videos.last_checked_at END`;
+    const checkedWhere =
+      minAgeMs === 0
+        ? 'videos.last_checked_at IS NOT excluded.last_checked_at'
+        : `videos.last_checked_at <= excluded.last_checked_at - ${minAgeMs}`;
+
+    // Conditional upsert: unchanged recently-checked videos produce 0 D1 row/index writes (TT-G11).
     const sql = `INSERT INTO videos
       (id, channel_id, title, thumbnail_url, duration_sec, published_at, eligible, exclude_reason, last_checked_at)
       VALUES ${placeholders}
@@ -161,12 +189,24 @@ export async function upsertVideos(db: D1Database, rows: readonly VideoUpsertRow
         published_at = excluded.published_at,
         eligible = excluded.eligible,
         exclude_reason = excluded.exclude_reason,
-        last_checked_at = excluded.last_checked_at${reportClause}`;
+        last_checked_at = ${checkedExpr}${reportSet}
+      WHERE videos.title IS NOT excluded.title
+         OR videos.thumbnail_url IS NOT excluded.thumbnail_url
+         OR videos.duration_sec IS NOT excluded.duration_sec
+         OR videos.published_at IS NOT excluded.published_at
+         OR videos.eligible IS NOT excluded.eligible
+         OR videos.exclude_reason IS NOT excluded.exclude_reason
+         OR ${checkedWhere}${reportWhere}`;
 
     statements.push(db.prepare(sql).bind(...params));
   }
 
-  await db.batch(statements);
+  const results = await db.batch(statements);
+  let changes = 0;
+  for (const res of results) {
+    changes += res.meta.changes ?? 0;
+  }
+  return changes;
 }
 
 export async function deleteVideosByIds(db: D1Database, ids: readonly string[]): Promise<number> {
@@ -381,6 +421,10 @@ export async function recomputeChannelStatus(
     status = 'live';
   } else if (channel.ingest_cursor === null && channel.last_ingested_at !== null) {
     status = 'insufficient';
+  }
+
+  if (eligibleCount === channel.eligible_count && status === channel.status) {
+    return { eligibleCount, status };
   }
 
   await db

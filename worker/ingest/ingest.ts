@@ -174,6 +174,8 @@ export async function ingestChannel(
             hitIncrementalStop = true;
             break;
           }
+          // Skip already-known videos during incremental ticks so we only fetch/write NEW videos (TT-G11).
+          if (isKnown) continue;
           idsToFetch.push(item.videoId);
         }
       } else {
@@ -194,7 +196,7 @@ export async function ingestChannel(
         unitsUsed += Math.ceil(idsToFetch.length / 50);
 
         const upsertRows = videos.map((v) => toUpsertRow(v, channel.id, config, now));
-        await upsertVideos(db, upsertRows);
+        await upsertVideos(db, upsertRows, { lastCheckedMinAgeMs: config.lastCheckedMinAgeMs });
 
         videosChecked += upsertRows.length;
         videosEligibleInRun += upsertRows.filter((r) => r.eligible).length;
@@ -236,7 +238,7 @@ export async function ingestChannel(
           toUpdate.push(toUpsertRow(video, channel.id, config, now, true));
         }
         if (toDelete.length > 0) await deleteVideosByIds(db, toDelete);
-        if (toUpdate.length > 0) await upsertVideos(db, toUpdate);
+        if (toUpdate.length > 0) await upsertVideos(db, toUpdate, { forceTouchCheckedAt: true });
         videosChecked += flaggedIds.length;
       }
     }
@@ -456,7 +458,7 @@ export async function refreshTick(
         videosDeleted += await deleteVideosByIds(db, toDelete);
       }
       if (toUpdate.length > 0) {
-        await upsertVideos(db, toUpdate);
+        await upsertVideos(db, toUpdate, { forceTouchCheckedAt: true });
         videosUpdated += toUpdate.length;
       }
     }

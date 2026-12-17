@@ -16,9 +16,11 @@ export {
   getChannelRow,
   recomputeChannelStatus,
   selectStaleChannels,
+  upsertVideos,
   writeIngestLog,
   type ChannelRow,
   type RefreshCandidateRow,
+  type UpsertVideosOptions,
   type VideoUpsertRow,
 } from './db';
 export {
