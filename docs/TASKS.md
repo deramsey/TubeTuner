@@ -16,7 +16,7 @@ _Updated 2026-12-17:_ TT-PM0 done on `main` (build/test/lint/typecheck/dry-run g
 | TT-C3 | codex | DONE (merged) | codex/phase1 | admin API, reports, cache bust; build fixed |
 | TT-G4 | gemini | DONE (merged) | gemini/phase1 | skip cap default should be 3 |
 | TT-G3 | gemini | DONE (merged; live local cron run pending) | gemini/phase1 | 62 tests |
-| TT-G2 | gemini | in progress (key delivered) | gemini/phase1 | list needs Derek approval |
+| TT-G2 | gemini | DONE — approved by Derek 2026-12-17 | gemini/phase1 | 75 channels, 16 alternates |
 | TT-G5 | gemini | next | | resolver + refresh-now wiring |
 | TT-P5 | copilot | in progress | copilot/phase1 | |
 | TT-C4 | codex | next | codex/phase1 | RELEASE.md + runbook |
