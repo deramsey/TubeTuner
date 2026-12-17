@@ -208,7 +208,8 @@ body.tv-mode .cw-button, body.tv-mode .cw-icon-button, body.tv-mode .cw-chip { m
 .browse-card__channel strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-display); }
 .channel-number { color: #b8aaff; font: 600 12px var(--font-mono); }
 .browse-card__body p, .browse-card__body small { overflow: hidden; margin: 0; color: var(--color-muted); text-overflow: ellipsis; white-space: nowrap; }
-.browse-card__youtube { display: block; border-top: 1px solid var(--color-line); padding: 12px 14px; color: #9fbaff; font-size: 13px; }
+.browse-card__youtube { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--color-line); padding: 12px 14px; color: #9fbaff; font-size: 13px; }
+.youtube-icon { width: 23px; height: 16px; flex: none; }
 
 .channel-hero { display: grid; grid-template-columns: 88px minmax(0, 1fr) auto; align-items: center; gap: 20px; border: 1px solid var(--color-line); border-radius: 20px; padding: 24px; background: linear-gradient(120deg, rgb(26 31 45 / 96%), rgb(18 22 33 / 90%)); }
 .channel-hero > .cw-channel-badge { transform: scale(1.2); }

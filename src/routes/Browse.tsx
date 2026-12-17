@@ -57,7 +57,7 @@ export default function Browse() {
                 const nowNext = nowByNumber.get(channel.number);
                 return (
                   <Card className="browse-card" key={channel.id}>
-                    <Link className="browse-card__tune" to={{ pathname: `/c/${channel.number}`, search: location.search }} aria-label={`Watch ${channel.title}`}>
+                    <Link className="browse-card__tune" to={{ pathname: `/c/${channel.number}`, search: location.search }}>
                       <div className="browse-card__image">
                         {nowNext?.now.thumbnailUrl
                           ? <img src={nowNext.now.thumbnailUrl} alt="" width="480" height="270" loading="lazy" />
@@ -74,7 +74,10 @@ export default function Browse() {
                         <small>{nowNext ? `Up next: ${nowNext.next.title}` : channel.primaryGenre}</small>
                       </div>
                     </Link>
-                    <a className="browse-card__youtube" href={channel.youtubeUrl} target="_blank" rel="noopener noreferrer">Open channel on YouTube ↗</a>
+                    <a className="browse-card__youtube" href={channel.youtubeUrl} target="_blank" rel="noopener noreferrer">
+                      <img className="youtube-icon" src="/youtube-icon-16-white.svg" alt="" aria-hidden="true" />
+                      <span>Open channel on YouTube ↗</span>
+                    </a>
                   </Card>
                 );
               })}

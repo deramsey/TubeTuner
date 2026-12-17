@@ -185,7 +185,6 @@ export default function Guide() {
                           className={`guide-slot ${isNow ? 'is-now' : ''}`}
                           role="gridcell"
                           aria-colindex={col + 1}
-                          aria-label={`${channel.title}, ${slot?.title ?? 'No program'}, ${isNow ? 'now' : tick === 0 ? 'previous 30 minutes' : `in ${(tick - 1) * 30} minutes`}`}
                           data-row={rowIndex}
                           data-col={col}
                           tabIndex={focusCell.row === rowIndex && focusCell.col === col ? 0 : -1}
@@ -217,7 +216,10 @@ export default function Guide() {
             <h3>{selectedSlot.slot.title}</h3>
             <p>{selectedSlot.channel.title} · {new Date(selectedSlot.slot.start).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</p>
             {!fixtureMode && (
-              <a className="cw-button cw-button--secondary cw-button--md" href={`https://www.youtube.com/watch?v=${selectedSlot.slot.videoId}`} target="_blank" rel="noopener noreferrer">Watch on YouTube</a>
+              <a className="cw-button cw-button--secondary cw-button--md" href={`https://www.youtube.com/watch?v=${selectedSlot.slot.videoId}`} target="_blank" rel="noopener noreferrer">
+                <img className="youtube-icon" src="/youtube-icon-16-white.svg" alt="" aria-hidden="true" />
+                Watch on YouTube
+              </a>
             )}
           </div>
         )}

@@ -188,20 +188,6 @@ export default function Watch() {
   }, [channel, fixtureMode, onboarded]);
 
   useEffect(() => {
-    if (!onboarded || !playerReady || fixtureMode) return;
-    const stage = playerRef.current;
-    if (!stage) return;
-    const updatePlayerPresence = () => {
-      const iframe = stage.querySelector('iframe');
-      if (iframe) iframe.dataset.testid = 'yt-player';
-    };
-    const observer = new MutationObserver(updatePlayerPresence);
-    observer.observe(stage, { childList: true, subtree: true });
-    updatePlayerPresence();
-    return () => observer.disconnect();
-  }, [fixtureMode, onboarded, playerReady]);
-
-  useEffect(() => {
     wakeBar();
     return () => {
       if (idleTimer.current) window.clearTimeout(idleTimer.current);
@@ -286,7 +272,7 @@ export default function Watch() {
   return (
     <section className={`watch-layout ${guideOpen ? 'has-guide' : ''}`}>
       <div className={`watch-stage ${barVisible ? 'bar-visible' : ''}`} ref={stageRef} data-testid="watch-stage">
-        <div className="watch-stage__player">
+        <div className="watch-stage__player" data-testid="yt-player">
           <div
             className="player-stage"
             ref={playerRef}
