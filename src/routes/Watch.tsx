@@ -1,50 +1,107 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
-import { Button, ChannelBadge, Chip, IconButton, ProgressBar } from '../components';
-import { fixtureChannels, fixtureGenres, fixtureSlot, isFixtureMode } from '../lib/fixtures';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import type { Lineup, Slot } from '../../shared/contract';
+import { Button, ChannelBadge, Chip, IconButton, ProgressBar, Toast } from '../components';
+import { fixtureGenres, fixtureLineup, fixtureSlot, isFixtureMode } from '../lib/fixtures';
+import { useApiResource } from '../lib/api';
 import { readLocal, writeLocal } from '../lib/storage';
+import { createPlayerEngine, type CouchWavePlayerEngine, type PlaybackState } from '../player';
 
 export default function Watch() {
   const params = useParams();
+  const location = useLocation();
   const navigate = useNavigate();
+  const fixtureMode = isFixtureMode();
   const stageRef = useRef<HTMLDivElement>(null);
+  const playerRef = useRef<HTMLDivElement>(null);
+  const engineRef = useRef<CouchWavePlayerEngine | null>(null);
   const swipeStart = useRef<number | null>(null);
   const idleTimer = useRef<number | null>(null);
   const barHeld = useRef(false);
   const digitTimer = useRef<number | null>(null);
   const [onboarded, setOnboarded] = useState(() => readLocal('onboarded', false));
   const [favorites, setFavorites] = useState<number[]>(() => readLocal('favorites', []));
-  const [selectedNumber, setSelectedNumber] = useState(() => {
-    if (params.number) return Number(params.number);
+  const [recents, setRecents] = useState<number[]>(() => readLocal('recents', []));
+  const [storedNumber, setStoredNumber] = useState(() => {
+    if (params.number && Number.isSafeInteger(Number(params.number))) return Number(params.number);
     return readLocal<number>('lastChannel', 101);
   });
   const [digitEntry, setDigitEntry] = useState('');
-  const [startOver, setStartOver] = useState(false);
+  const [fixtureStartOver, setFixtureStartOver] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
   const [barVisible, setBarVisible] = useState(true);
-  const [muted, setMuted] = useState(() => readLocal('settings', { startMuted: false }).startMuted);
-  const [playerMounted, setPlayerMounted] = useState(false);
+  const [playback, setPlayback] = useState<PlaybackState | null>(null);
+  const [playerError, setPlayerError] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const [fixtureMuted, setFixtureMuted] = useState(() => readLocal('settings', { startMuted: false }).startMuted);
+  const lineupResult = useApiResource<Lineup>('/api/lineup', !fixtureMode);
+  const lineup = fixtureMode ? fixtureLineup : lineupResult.data;
+  const playerReady = fixtureMode || Boolean(lineup?.channels.length);
 
-  const channelIndex = Math.max(0, fixtureChannels.findIndex((channel) => channel.number === selectedNumber));
-  const safeIndex = channelIndex >= 0 ? channelIndex : 0;
-  const channel = fixtureChannels[safeIndex];
-  const genre = fixtureGenres.find((item) => item.slug === channel.primaryGenre) ?? fixtureGenres[0];
-  const now = fixtureSlot(channel);
-  const next = fixtureSlot(channel, 1);
+  const routeNumber = params.number ? Number(params.number) : NaN;
+  const requestedNumber = Number.isSafeInteger(routeNumber) ? routeNumber : storedNumber;
+  const selectedNumber = lineup?.channels.some((item) => item.number === requestedNumber)
+    ? requestedNumber
+    : (lineup?.channels[0]?.number ?? requestedNumber);
+  const channel = lineup?.channels.find((item) => item.number === selectedNumber) ?? lineup?.channels[0];
+  const genre = channel
+    ? (lineup?.genres.find((item) => item.slug === channel.primaryGenre) ?? fixtureGenres[0]!)
+    : null;
+  const fixtureNow = channel ? fixtureSlot(channel) : null;
+  const fixtureNext = channel ? fixtureSlot(channel, 1) : null;
+  const activeSlot: Slot | null = fixtureMode
+    ? fixtureNow
+    : playback?.videoId
+      ? {
+          videoId: playback.videoId,
+          title: playback.title,
+          thumbnailUrl: '',
+          start: playback.slotStart,
+          end: playback.slotEnd,
+        }
+      : null;
+  const progress = fixtureMode && fixtureNow
+    ? (fixtureStartOver ? 8 : 38)
+    : playback && playback.slotEnd > playback.slotStart
+      ? Math.min(100, Math.max(0, playback.position / ((playback.slotEnd - playback.slotStart) / 1000) * 100))
+      : 0;
+  const activeNext = fixtureMode
+    ? fixtureNext
+    : playback?.upNext
+      ? { ...playback.upNext, thumbnailUrl: '', end: playback.upNext.start }
+      : null;
+  const activeChannel = channel ?? null;
+  const currentMuted = fixtureMode
+    ? fixtureMuted
+    : (playback?.muted ?? readLocal('settings', { startMuted: false }).startMuted);
+
+  const rememberChannel = (number: number) => {
+    writeLocal('lastChannel', number);
+    const updated = [number, ...recents.filter((item) => item !== number)].slice(0, 20);
+    setRecents(updated);
+    writeLocal('recents', updated);
+  };
 
   const tune = (number: number) => {
-    const nextChannel = fixtureChannels.find((item) => item.number === number) ?? fixtureChannels[0];
-    setSelectedNumber(nextChannel.number);
-    setStartOver(false);
-    writeLocal('lastChannel', nextChannel.number);
-    navigate(`/c/${nextChannel.number}`, { replace: true });
+    const nextChannel = lineup?.channels.find((item) => item.number === number);
+    if (!nextChannel) return;
+    setStoredNumber(nextChannel.number);
+    setFixtureStartOver(false);
+    rememberChannel(nextChannel.number);
+    setGuideOpen(false);
+    navigate(`/c/${nextChannel.number}${location.search}`, { replace: true });
+    setPlayerError(null);
   };
 
   const surf = (delta: number) => {
-    tune(fixtureChannels[(safeIndex + delta + fixtureChannels.length) % fixtureChannels.length].number);
+    if (!lineup?.channels.length) return;
+    const current = lineup.channels.findIndex((item) => item.number === selectedNumber);
+    const index = Math.max(0, current);
+    tune(lineup.channels[(index + delta + lineup.channels.length) % lineup.channels.length]!.number);
   };
 
   const toggleFavorite = () => {
+    if (!channel) return;
     const nextFavorites = favorites.includes(channel.number)
       ? favorites.filter((number) => number !== channel.number)
       : [...favorites, channel.number];
@@ -52,7 +109,6 @@ export default function Watch() {
     writeLocal('favorites', nextFavorites);
   };
 
-  // Squeeze-back: bar slides in on activity, out after 4s idle (player resizes via layout).
   const wakeBar = () => {
     setBarVisible(true);
     if (idleTimer.current) window.clearTimeout(idleTimer.current);
@@ -62,8 +118,6 @@ export default function Watch() {
     }, 4000);
   };
 
-  // Guide over Watch is a squeeze-back panel (grid column / bottom row). If there is no room
-  // for a >=200x200 player beside/above it, fall back to the full-screen guide route.
   const toggleGuide = () => {
     if (guideOpen) { setGuideOpen(false); return; }
     const wideLayout = window.innerWidth >= 1024;
@@ -72,45 +126,103 @@ export default function Watch() {
     const availableHeight = wideLayout
       ? window.innerHeight - 204
       : window.innerHeight * 0.62 - (phoneLayout ? 224 : 204);
-    if (availableWidth < 200 || availableHeight < 200) { navigate('/guide'); return; }
+    if (availableWidth < 200 || availableHeight < 200) {
+      engineRef.current?.pause();
+      navigate(`/guide${location.search}`);
+      return;
+    }
     setGuideOpen(true);
+    wakeBar();
   };
 
   const toggleFullscreen = () => {
-    const el = stageRef.current;
-    if (!el) return;
+    const stage = stageRef.current;
+    if (!stage) return;
     if (document.fullscreenElement) void document.exitFullscreen();
-    else void el.requestFullscreen();
+    else void stage.requestFullscreen();
   };
 
   useEffect(() => {
-    wakeBar();
-    return () => { if (idleTimer.current) window.clearTimeout(idleTimer.current); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedNumber]);
+    if (!lineup?.channels.length) return;
+    if (lineup.channels.some((item) => item.number === requestedNumber)) return;
+    const fallback = lineup.channels[0]!;
+    if (params.number) navigate(`/c/${fallback.number}${location.search}`, { replace: true });
+  }, [lineup, location.search, navigate, params.number, requestedNumber]);
 
   useEffect(() => {
-    const stage = stageRef.current?.querySelector('.player-stage');
+    if (!onboarded || !playerReady || fixtureMode || !playerRef.current) return;
+    let active = true;
+    const settings = readLocal('settings', { startMuted: false });
+    const engine = createPlayerEngine({
+      startMuted: settings.startMuted,
+      onToast: (message) => {
+        setToast(message);
+        window.setTimeout(() => setToast(null), 4000);
+      },
+    });
+    engineRef.current = engine;
+    const unsubscribe = engine.subscribe(setPlayback);
+    void engine.mount(playerRef.current).catch((reason: unknown) => {
+      if (active) {
+        setPlayerError(reason instanceof Error ? reason.message : 'The video player could not be initialized.');
+      }
+    });
+
+    return () => {
+      active = false;
+      unsubscribe();
+      engine.destroy();
+      engineRef.current = null;
+    };
+  }, [fixtureMode, onboarded, playerReady]);
+
+  useEffect(() => {
+    if (!onboarded || fixtureMode || !channel || !engineRef.current) return;
+    let active = true;
+    void engineRef.current.tune(channel.number).catch((reason: unknown) => {
+      if (active) {
+        setPlayerError(reason instanceof Error ? reason.message : 'The channel could not be tuned.');
+      }
+    });
+    return () => { active = false; };
+  }, [channel, fixtureMode, onboarded]);
+
+  useEffect(() => {
+    if (!onboarded || !playerReady || fixtureMode) return;
+    const stage = playerRef.current;
     if (!stage) return;
-    const updatePlayerPresence = () => setPlayerMounted(Boolean(stage.querySelector('iframe')));
+    const updatePlayerPresence = () => {
+      const iframe = stage.querySelector('iframe');
+      if (iframe) iframe.dataset.testid = 'yt-player';
+    };
     const observer = new MutationObserver(updatePlayerPresence);
     observer.observe(stage, { childList: true, subtree: true });
     updatePlayerPresence();
     return () => observer.disconnect();
-  }, [onboarded]);
+  }, [fixtureMode, onboarded, playerReady]);
+
+  useEffect(() => {
+    wakeBar();
+    return () => {
+      if (idleTimer.current) window.clearTimeout(idleTimer.current);
+      if (digitTimer.current) window.clearTimeout(digitTimer.current);
+    };
+    // wakeBar intentionally resets only when channel selection changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedNumber]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.ctrlKey || event.metaKey || event.altKey) return;
-      wakeBar();
       if (event.key === 'Escape' && guideOpen) { setGuideOpen(false); return; }
+      wakeBar();
       if (/^[0-9]$/.test(event.key)) {
         const nextEntry = `${digitEntry}${event.key}`.slice(-3);
         setDigitEntry(nextEntry);
         if (digitTimer.current) window.clearTimeout(digitTimer.current);
         digitTimer.current = window.setTimeout(() => {
           const number = Number(nextEntry);
-          if (fixtureChannels.some((item) => item.number === number)) tune(number);
+          if (lineup?.channels.some((item) => item.number === number)) tune(number);
           setDigitEntry('');
         }, 1500);
       }
@@ -118,15 +230,15 @@ export default function Watch() {
       if (event.key === 'ArrowDown') { event.preventDefault(); surf(-1); }
       if (event.key.toLowerCase() === 'g') toggleGuide();
       if (event.key.toLowerCase() === 'f') toggleFavorite();
-      if (event.key.toLowerCase() === 'l') setStartOver(false);
-      if (event.key.toLowerCase() === 'r') setStartOver(true);
+      if (event.key.toLowerCase() === 'l') { setFixtureStartOver(false); engineRef.current?.goLive(); }
+      if (event.key.toLowerCase() === 'r') { setFixtureStartOver(true); engineRef.current?.startOver(); }
       if (event.key.toLowerCase() === 't') toggleFullscreen();
     };
-    window.addEventListener('keydown', onKeyDown);
     const onMouseMove = (event: MouseEvent) => {
       if (event.target instanceof Element && event.target.closest('.player-stage')) return;
       wakeBar();
     };
+    window.addEventListener('keydown', onKeyDown);
     window.addEventListener('mousemove', onMouseMove);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
@@ -146,18 +258,42 @@ export default function Watch() {
         <div className="tune-splash__content">
           <span className="tune-splash__eyebrow">CouchWave</span>
           <h1>Tune In...<br />Sit Back</h1>
-          <Button variant="primary" size="lg" onClick={enterWatch}>Tune In</Button>
+          {!fixtureMode && lineupResult.error && (
+            <div className="route-error" role="alert">
+              <p>{lineupResult.error.message}</p>
+              <Button onClick={lineupResult.refresh}>Retry lineup</Button>
+            </div>
+          )}
+          {!fixtureMode && lineupResult.loading && <p role="status">Loading channel lineup…</p>}
+          <Button variant="primary" size="lg" onClick={enterWatch} disabled={!fixtureMode && !lineup?.channels.length}>
+            Tune In
+          </Button>
         </div>
       </section>
     );
+  }
+
+  if (!fixtureMode && lineupResult.loading && !lineup) {
+    return <div className="route-loading" role="status">Loading live channel lineup…</div>;
+  }
+  if (!fixtureMode && lineupResult.error && !lineup) {
+    return <section className="route-error" role="alert"><p>{lineupResult.error.message}</p><Button onClick={lineupResult.refresh}>Retry</Button></section>;
+  }
+  if (!lineup?.channels.length) {
+    return <section className="empty-state"><h1>No channels are live yet</h1><p>Check back after channels finish ingesting.</p></section>;
   }
 
   return (
     <section className={`watch-layout ${guideOpen ? 'has-guide' : ''}`}>
       <div className={`watch-stage ${barVisible ? 'bar-visible' : ''}`} ref={stageRef} data-testid="watch-stage">
         <div className="watch-stage__player">
-          <div className="player-stage" data-testid="player-stage" aria-label="Video player stage">
-            {isFixtureMode() && !playerMounted && <div className="fixture-stage-label">Fixture preview · Player engine pending</div>}
+          <div
+            className="player-stage"
+            ref={playerRef}
+            data-testid="player-stage"
+            aria-label="Video player stage"
+          >
+            {fixtureMode && <div className="fixture-stage-label">Fixture preview · player playback disabled</div>}
           </div>
         </div>
         <div className="now-bar-slot">
@@ -176,42 +312,70 @@ export default function Watch() {
               swipeStart.current = null;
             }}
           >
-          <ChannelBadge number={channel.number} title={channel.title} accent={genre.color} avatarUrl={channel.avatarUrl} />
-          <div className="now-bar__info">
-            {digitEntry && <div className="channel-entry" role="status" aria-live="polite">{digitEntry.padEnd(3, '–')}</div>}
-            <div className="now-bar__title"><strong>{channel.title}</strong><span>{now.title}</span></div>
-            <ProgressBar value={startOver ? 8 : 38} label="Live progress" />
-            <div className="now-bar__next"><span>Up next</span><strong>{next.title}</strong></div>
-          </div>
-          <div className="watch-controls" aria-label="Playback controls">
-            <Button variant="ghost" size="sm" onClick={() => setStartOver(true)}>Start Over</Button>
-            <Button variant={startOver ? 'secondary' : 'primary'} size="sm" onClick={() => setStartOver(false)}>
-              {startOver ? 'Back to Live' : '● Live'}
-            </Button>
-            <IconButton label="Channel up" onClick={() => surf(1)}>▲</IconButton>
-            <IconButton label="Channel down" onClick={() => surf(-1)}>▼</IconButton>
-            <IconButton label={favorites.includes(channel.number) ? 'Remove favorite' : 'Add favorite'} pressed={favorites.includes(channel.number)} onClick={toggleFavorite}>★</IconButton>
-            <IconButton label="Open guide" onClick={toggleGuide}>▦</IconButton>
-            <IconButton label={muted ? 'Unmute' : 'Mute'} onClick={() => setMuted((value) => !value)}>{muted ? '◉' : '♪'}</IconButton>
-            <IconButton label="Enter fullscreen" onClick={toggleFullscreen}>⛶</IconButton>
-          </div>
+            {activeChannel && genre && (
+              <ChannelBadge number={activeChannel.number} title={activeChannel.title} accent={genre.color} avatarUrl={activeChannel.avatarUrl} />
+            )}
+            <div className="now-bar__info">
+              {digitEntry && <div className="channel-entry" role="status" aria-live="polite">{digitEntry.padEnd(3, '–')}</div>}
+              <div className="now-bar__title">
+                <strong>{activeChannel?.title}</strong>
+                <span>{activeSlot?.title ?? (playback?.status === 'loading' ? 'Tuning in…' : 'Ready to tune')}</span>
+              </div>
+              <ProgressBar value={progress} label="Program progress" />
+              <div className="now-bar__next">
+                <span>Up next</span><strong>{activeNext?.title ?? '—'}</strong>
+              </div>
+              {playback?.status === 'blocked-autoplay' && (
+                <Button variant="primary" onClick={() => engineRef.current?.setMuted(false)}>Tap for sound</Button>
+              )}
+              {playerError && <p className="inline-error" role="alert">{playerError}</p>}
+              {playback?.status === 'error' && playback.errorMessage && <p className="inline-error" role="alert">{playback.errorMessage}</p>}
+              {toast && <Toast message={toast} />}
+            </div>
+            <div className="watch-controls" aria-label="Playback controls">
+              <Button variant="ghost" size="sm" onClick={() => { setFixtureStartOver(true); engineRef.current?.startOver(); }}>Start Over</Button>
+              <Button variant={fixtureStartOver || playback?.mode === 'startover' ? 'secondary' : 'primary'} size="sm" onClick={() => { setFixtureStartOver(false); engineRef.current?.goLive(); }}>
+                {fixtureStartOver || playback?.mode === 'startover' ? 'Back to Live' : '● Live'}
+              </Button>
+              <IconButton label="Channel up" onClick={() => surf(1)}>▲</IconButton>
+              <IconButton label="Channel down" onClick={() => surf(-1)}>▼</IconButton>
+              <IconButton label={activeChannel && favorites.includes(activeChannel.number) ? 'Remove favorite' : 'Add favorite'} pressed={Boolean(activeChannel && favorites.includes(activeChannel.number))} onClick={toggleFavorite}>★</IconButton>
+              <IconButton label="Open guide" onClick={toggleGuide}>▦</IconButton>
+              <IconButton
+                label={currentMuted ? 'Unmute' : 'Mute'}
+                onClick={() => {
+                  if (fixtureMode) {
+                    const next = !fixtureMuted;
+                    setFixtureMuted(next);
+                    const settings = readLocal('settings', { startMuted: false });
+                    writeLocal('settings', { ...settings, startMuted: next });
+                    return;
+                  }
+                  engineRef.current?.setMuted(!currentMuted);
+                }}
+              >
+                {currentMuted ? '◉' : '♪'}
+              </IconButton>
+              <IconButton label="Toggle fullscreen" onClick={toggleFullscreen}>⛶</IconButton>
+            </div>
           </div>
         </div>
       </div>
       {guideOpen && (
-      <aside className="mini-guide" aria-label="Guide">
-        <div className="mini-guide__header">
-          <h2>Guide</h2><Chip accent={genre.color}>{genre.name}</Chip>
-          <Button variant="ghost" size="sm" onClick={() => navigate('/guide')}>Full guide</Button>
-          <IconButton label="Close guide" onClick={() => setGuideOpen(false)}>×</IconButton>
-        </div>
-        {fixtureChannels.map((item) => (
-          <button className={`mini-guide__channel ${item.number === channel.number ? 'is-active' : ''}`} key={item.id} onClick={() => tune(item.number)}>
-            <ChannelBadge number={item.number} title={item.title} accent={fixtureGenres.find((g) => g.slug === item.primaryGenre)?.color ?? '#7c5cff'} avatarUrl={item.avatarUrl} />
-            <span><strong>{item.title}</strong><small>{fixtureSlot(item).title}</small></span>
-          </button>
-        ))}
-      </aside>
+        <aside className="mini-guide" aria-label="Guide">
+          <div className="mini-guide__header">
+            <h2>Guide</h2>
+            {genre && <Chip accent={genre.color}>{genre.name}</Chip>}
+            <Button variant="ghost" size="sm" onClick={() => navigate(`/guide${location.search}`)}>Full guide</Button>
+            <IconButton label="Close guide" onClick={() => setGuideOpen(false)}>×</IconButton>
+          </div>
+          {lineup.channels.map((item) => (
+            <button className={`mini-guide__channel ${item.number === activeChannel?.number ? 'is-active' : ''}`} key={item.id} onClick={() => tune(item.number)}>
+              <ChannelBadge number={item.number} title={item.title} accent={lineup.genres.find((itemGenre) => itemGenre.slug === item.primaryGenre)?.color ?? '#7c5cff'} avatarUrl={item.avatarUrl} />
+              <span><strong>{item.title}</strong><small>{item.primaryGenre}</small></span>
+            </button>
+          ))}
+        </aside>
       )}
     </section>
   );
