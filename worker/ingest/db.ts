@@ -197,6 +197,23 @@ export async function deleteExpiredVideos(
   };
 }
 
+export async function selectFlaggedVideoIdsForChannel(
+  db: D1Database,
+  channelId: string,
+  limit = 50,
+): Promise<string[]> {
+  const res = await db
+    .prepare(
+      `SELECT id FROM videos
+       WHERE channel_id = ? AND report_count > 0
+       ORDER BY report_count DESC, last_checked_at ASC
+       LIMIT ?`,
+    )
+    .bind(channelId, limit)
+    .all<{ id: string }>();
+  return res.results.map((r) => r.id);
+}
+
 export async function selectVideosForRefresh(
   db: D1Database,
   staleBeforeMs: number,

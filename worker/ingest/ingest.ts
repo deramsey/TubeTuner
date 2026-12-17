@@ -19,6 +19,7 @@ import {
   findExistingVideoIds,
   getChannelRow,
   recomputeChannelStatus,
+  selectFlaggedVideoIdsForChannel,
   selectStaleChannels,
   selectStaleChannelsForMetadataRefresh,
   selectVideosForRefresh,
@@ -210,6 +211,34 @@ export async function ingestChannel(
 
       pageToken = page.nextPageToken;
       nextCursor = page.nextPageToken;
+    }
+
+    // On admin-triggered refresh, also immediately recheck up to 50 flagged videos for this channel.
+    if (job === 'manual_refresh') {
+      const flaggedIds = await selectFlaggedVideoIdsForChannel(db, channel.id, 50);
+      if (flaggedIds.length > 0) {
+        const fetched = await client.getVideos(flaggedIds);
+        unitsUsed += 1;
+        const fetchedMap = new Map(fetched.map((v) => [v.id, v]));
+        const toDelete: string[] = [];
+        const toUpdate: VideoUpsertRow[] = [];
+        for (const id of flaggedIds) {
+          const video = fetchedMap.get(id);
+          if (!video) {
+            toDelete.push(id);
+            continue;
+          }
+          const result = classify(video, config.classify);
+          if (result.reason === 'not_public' || result.reason === 'not_embeddable') {
+            toDelete.push(id);
+            continue;
+          }
+          toUpdate.push(toUpsertRow(video, channel.id, config, now, true));
+        }
+        if (toDelete.length > 0) await deleteVideosByIds(db, toDelete);
+        if (toUpdate.length > 0) await upsertVideos(db, toUpdate);
+        videosChecked += flaggedIds.length;
+      }
     }
 
     const totalEligible = await countEligibleVideos(db, channel.id);
