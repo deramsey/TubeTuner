@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { DatabaseSync } from 'node:sqlite';
 import { MemoryQuotaLedger, YouTubeClient } from '../youtube';
 import { makeRawVideo } from '../youtube/fixtures';
-import { MS_PER_DAY, resolveIngestConfig } from './config';
+import { computeBackoffMs, MS_PER_DAY, MS_PER_HOUR, MS_PER_MINUTE, resolveIngestConfig } from './config';
 import { getChannelRow } from './db';
 import { ingestTick, refreshTick } from './ingest';
 
@@ -23,6 +23,9 @@ CREATE TABLE channels (
   eligible_count INTEGER NOT NULL DEFAULT 0,
   ingest_cursor TEXT,
   last_ingested_at INTEGER, last_refreshed_at INTEGER,
+  last_attempt_at INTEGER,
+  attempt_count INTEGER NOT NULL DEFAULT 0,
+  next_attempt_at INTEGER,
   created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
 );
 CREATE TABLE videos (
@@ -420,5 +423,129 @@ describe('worker/ingest (TT-G3)', () => {
 
     const rev = raw.prepare('SELECT revision FROM lineup_revision WHERE id = 1').get() as { revision: number };
     expect(rev.revision).toBe(1);
+  });
+
+  it('computes exponential backoff schedule 10m -> 30m -> 2h -> 6h cap (TT-G10)', () => {
+    expect(computeBackoffMs(0)).toBe(0);
+    expect(computeBackoffMs(1)).toBe(10 * MS_PER_MINUTE);
+    expect(computeBackoffMs(2)).toBe(30 * MS_PER_MINUTE);
+    expect(computeBackoffMs(3)).toBe(2 * MS_PER_HOUR);
+    expect(computeBackoffMs(4)).toBe(6 * MS_PER_HOUR);
+    expect(computeBackoffMs(10)).toBe(6 * MS_PER_HOUR);
+  });
+
+  it('backs off a failing channel so it does not starve never-tried channels, then resets on success (TT-G10)', async () => {
+    const { db, raw } = createSqliteD1();
+    const badId = 'UC0000000000000000000301';
+    const goodId = 'UC0000000000000000000302';
+    // badId is older so it gets picked first
+    seedChannel(raw, badId, 301, BASE_NOW - 20 * MS_PER_DAY, null);
+    seedChannel(raw, goodId, 302, BASE_NOW - 10 * MS_PER_DAY, null);
+
+    let now = BASE_NOW;
+    let shouldFailBad = true;
+    const fetchFn = vi.fn<typeof fetch>(async (input) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith('/playlistItems')) {
+        const pl = url.searchParams.get('playlistId');
+        if (pl === `UU${badId.slice(2)}` && shouldFailBad) {
+          return jsonResponse({ error: { code: 500, message: 'boom' } }, 500);
+        }
+        return jsonResponse({
+          items: [{ id: '1', contentDetails: { videoId: `v_${pl}`, videoPublishedAt: new Date(now).toISOString() } }],
+        });
+      }
+      const ids = (url.searchParams.get('id') ?? '').split(',');
+      const chId = ids[0]?.includes(badId.slice(2)) ? badId : goodId;
+      return jsonResponse({
+        items: ids.map((id) => makeRawVideo({ id, snippet: { channelId: chId, title: id, liveBroadcastContent: 'none' } })),
+      });
+    });
+
+    const client = new YouTubeClient({ apiKey: 'k', fetchFn, maxRetries: 0 });
+    const makeCfg = () => resolveIngestConfig({}, { batchSize: 1, minEligibleVideos: 1, now: () => now });
+
+    // Tick 1: badId fails -> status='error', attempt_count=1, next_attempt_at = now + 10m
+    const t1 = await ingestTick(db, client, makeCfg());
+    expect(t1.channelsProcessed[0]?.channelId).toBe(badId);
+    expect(t1.channelsProcessed[0]?.status).toBe('error');
+    const badAfter1 = await getChannelRow(db, badId);
+    expect(badAfter1?.attempt_count).toBe(1);
+    expect(badAfter1?.last_attempt_at).toBe(BASE_NOW);
+    expect(badAfter1?.next_attempt_at).toBe(BASE_NOW + 10 * MS_PER_MINUTE);
+
+    // Tick 2 (1m later): goodId (never-tried) is picked instead of badId!
+    now = BASE_NOW + 1 * MS_PER_MINUTE;
+    const t2 = await ingestTick(db, client, makeCfg());
+    expect(t2.channelsProcessed[0]?.channelId).toBe(goodId);
+    expect(t2.channelsProcessed[0]?.status).toBe('live');
+
+    // Repeated failures advance backoff: +10m -> attempt 2 (30m), +30m -> attempt 3 (2h), +2h -> attempt 4 (6h)
+    now = BASE_NOW + 10 * MS_PER_MINUTE;
+    // Push goodId ahead so we only test badId's backoff schedule
+    raw.prepare('UPDATE channels SET last_attempt_at = ?, last_ingested_at = ? WHERE id = ?').run(now + 1, now + 1, goodId);
+    await ingestTick(db, client, makeCfg());
+    expect((await getChannelRow(db, badId))?.attempt_count).toBe(2);
+    expect((await getChannelRow(db, badId))?.next_attempt_at).toBe(now + 30 * MS_PER_MINUTE);
+
+    // Before 30m expires, badId is skipped
+    now += 29 * MS_PER_MINUTE;
+    const skipped = await ingestTick(db, client, makeCfg());
+    expect(skipped.channelsProcessed.map((c) => c.channelId)).not.toContain(badId);
+
+    // At +30m, badId fails -> attempt 3 (2h)
+    now += 1 * MS_PER_MINUTE;
+    raw.prepare('UPDATE channels SET last_attempt_at = ?, last_ingested_at = ? WHERE id = ?').run(now + 1, now + 1, goodId);
+    await ingestTick(db, client, makeCfg());
+    expect((await getChannelRow(db, badId))?.attempt_count).toBe(3);
+    expect((await getChannelRow(db, badId))?.next_attempt_at).toBe(now + 2 * MS_PER_HOUR);
+
+    // At +2h, badId succeeds -> attempt_count resets to 0, next_attempt_at = null, status = 'live'
+    now += 2 * MS_PER_HOUR;
+    shouldFailBad = false;
+    raw.prepare('UPDATE channels SET last_attempt_at = ?, last_ingested_at = ? WHERE id = ?').run(now + 1, now + 1, goodId);
+    const tOk = await ingestTick(db, client, makeCfg());
+    expect(tOk.channelsProcessed[0]?.channelId).toBe(badId);
+    expect(tOk.channelsProcessed[0]?.status).toBe('live');
+    const badRecovered = await getChannelRow(db, badId);
+    expect(badRecovered?.attempt_count).toBe(0);
+    expect(badRecovered?.next_attempt_at).toBeNull();
+    expect(badRecovered?.status).toBe('live');
+  });
+
+  it('does not let a failing queued refresh request starve other channels (TT-G10)', async () => {
+    const { db, raw } = createSqliteD1();
+    const badQueuedId = 'UC0000000000000000000303';
+    const goodId = 'UC0000000000000000000304';
+    seedChannel(raw, badQueuedId, 303, BASE_NOW - 10 * MS_PER_DAY, null);
+    seedChannel(raw, goodId, 304, BASE_NOW - 10 * MS_PER_DAY, null);
+    raw
+      .prepare('INSERT INTO channel_refresh_requests (channel_id, requested_at) VALUES (?, ?)')
+      .run(badQueuedId, BASE_NOW - 1_000);
+
+    let now = BASE_NOW;
+    const fetchFn = vi.fn<typeof fetch>(async (input) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith('/playlistItems') && url.searchParams.get('playlistId') === `UU${badQueuedId.slice(2)}`) {
+        return jsonResponse({ error: { code: 500, message: 'fail' } }, 500);
+      }
+      if (url.pathname.endsWith('/playlistItems')) {
+        return jsonResponse({ items: [{ id: '1', contentDetails: { videoId: 'ok_vid', videoPublishedAt: new Date(now).toISOString() } }] });
+      }
+      return jsonResponse({
+        items: [makeRawVideo({ id: 'ok_vid', snippet: { channelId: goodId, title: 'ok', liveBroadcastContent: 'none' } })],
+      });
+    });
+
+    const client = new YouTubeClient({ apiKey: 'k', fetchFn, maxRetries: 0 });
+    const makeCfg = () => resolveIngestConfig({}, { batchSize: 1, minEligibleVideos: 1, now: () => now });
+
+    await ingestTick(db, client, makeCfg());
+    expect((await getChannelRow(db, badQueuedId))?.status).toBe('error');
+
+    now += 1 * MS_PER_MINUTE;
+    const next = await ingestTick(db, client, makeCfg());
+    expect(next.channelsProcessed[0]?.channelId).toBe(goodId);
+    expect(next.channelsProcessed[0]?.status).toBe('live');
   });
 });

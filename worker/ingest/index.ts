@@ -1,5 +1,9 @@
 export {
+  computeBackoffMs,
+  INGEST_BACKOFF_SCHEDULE_MS,
   MS_PER_DAY,
+  MS_PER_HOUR,
+  MS_PER_MINUTE,
   resolveIngestConfig,
   type IngestConfig,
   type IngestEnvVars,
