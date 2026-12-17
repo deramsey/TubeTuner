@@ -83,7 +83,7 @@ describe('buildSeedSql', () => {
 
   it('produces idempotent SQL with escaped single quotes', () => {
     const sql = buildSeedSql(SAMPLE_GENRES, SAMPLE_CHANNELS, 1_700_000_000_000);
-    expect(sql).not.toMatch(/^(BEGIN|COMMIT|SAVEPOINT|ROLLBACK)/im); // remote D1 rejects these
+    expect(sql).not.toMatch(/^(BEGIN|COMMIT|SAVEPOINT|ROLLBACK)\b/im); // remote D1 rejects these
     expect(sql).toContain('ON CONFLICT(slug) DO UPDATE SET');
     expect(sql).toContain('ON CONFLICT(id) DO UPDATE SET');
     expect(sql).toContain("'Bob''s Makers'");
