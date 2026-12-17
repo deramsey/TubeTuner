@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+# JSON endpoints are for the app, not for crawlers (and every request counts against the Worker request budget).
+Disallow: /api/
