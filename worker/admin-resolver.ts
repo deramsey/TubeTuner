@@ -6,10 +6,11 @@ import {
 } from './youtube';
 
 export async function resolveYouTubeChannel(input: string, env: Bindings, fetchFn: typeof fetch = fetch) {
-  if (!env.YOUTUBE_API_KEY) throw new ApiException(503, 'RESOLVER_UNAVAILABLE', 'Channel resolution is unavailable');
+  const apiKey = env.YOUTUBE_API_KEY?.trim();
+  if (!apiKey) throw new ApiException(503, 'RESOLVER_UNAVAILABLE', 'Channel resolution is unavailable');
   const calls: { endpoint: string; units: number; at: number; ok: boolean }[] = [];
   const client = new YouTubeClient({
-    apiKey: env.YOUTUBE_API_KEY,
+    apiKey,
     quota: new D1QuotaLedger(env.DB, Number(env.DAILY_QUOTA_STOP || 8000)),
     onUnitsSpent(units, endpoint) { calls.push({ endpoint, units, at: Date.now(), ok: false }); },
     fetchFn: async (request, init) => {

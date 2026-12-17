@@ -286,6 +286,8 @@ body.tv-mode .cw-button, body.tv-mode .cw-icon-button, body.tv-mode .cw-chip { m
 .quota-card__top strong { color: var(--color-text); font: 600 22px var(--font-mono); }
 .quota-card__top small { color: var(--color-muted); }
 .admin-ingest-grid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(280px, 0.8fr); gap: 14px; margin-top: 14px; }
+.admin-ingest-warning { margin-bottom: 14px; border: 1px solid #f59e0b; border-radius: var(--radius-card); padding: 16px; background: #35240c; color: #fff1d2; }
+.admin-ingest-warning p { margin: 6px 0 0; }
 .admin-ingest-grid h3 { margin: 0 0 12px; font: 600 18px var(--font-display); }
 .admin-log-list { display: grid; max-height: 420px; overflow: auto; }
 .admin-log-entry { display: grid; grid-template-columns: max-content minmax(100px, 1fr); gap: 6px 10px; border-top: 1px solid var(--color-line); padding: 10px 0; }

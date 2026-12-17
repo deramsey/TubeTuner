@@ -67,3 +67,42 @@ test('scheduled ingest uses the D1 quota ledger and scheduled refresh deletes ex
     upstream.mockRestore();
   }
 });
+
+test('missing YouTube credentials log at most one failure per rolling hour across both crons', async () => {
+  const db = bindings.DB;
+  await applyD1Migrations(db, bindings.TEST_MIGRATIONS);
+  const hour = 3_600_000;
+  const initial = Math.floor(Date.now() / hour) * hour - 60_000;
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(initial);
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const upstream = vi.spyOn(globalThis, 'fetch');
+  const run = (cron: string, key?: string) => worker.scheduled(
+    createScheduledController({ cron, scheduledTime: Date.now() }),
+    { ...bindings, YOUTUBE_API_KEY: key },
+    createExecutionContext() as Parameters<typeof worker.scheduled>[2],
+  );
+  const failures = async () => (await db.prepare(`
+    SELECT at, job, units, ok, message FROM ingest_log
+    WHERE message = 'YOUTUBE_API_KEY not configured' ORDER BY at
+  `).all()).results;
+  try {
+    await Promise.all([run('*/10 * * * *'), run('30 3 * * *', '   ')]);
+    expect(await failures()).toEqual([
+      { at: initial, job: expect.stringMatching(/^(ingest|refresh)$/), units: 0, ok: 0, message: 'YOUTUBE_API_KEY not configured' },
+    ]);
+
+    clock.mockReturnValue(initial + hour - 1);
+    await run('30 3 * * *');
+    expect(await failures()).toHaveLength(1);
+
+    clock.mockReturnValue(initial + hour);
+    await run('30 3 * * *');
+    expect(await failures()).toHaveLength(2);
+    expect((await failures())[1]).toMatchObject({ job: 'refresh', at: initial + hour, ok: 0, units: 0 });
+    expect(upstream).not.toHaveBeenCalled();
+  } finally {
+    upstream.mockRestore();
+    warn.mockRestore();
+    clock.mockRestore();
+  }
+});

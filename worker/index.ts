@@ -7,8 +7,7 @@ import { createAdminRoutes } from './routes/admin';
 import { reportRoutes } from './routes/report';
 import { publicRoutes } from './routes/public';
 import { prewarmSchedules, scheduleWindow } from './schedule/store';
-import { ingestTick, refreshTick, resolveIngestConfig } from './ingest';
-import { D1QuotaLedger, YouTubeClient } from './youtube';
+import { runScheduledIngest, runScheduledRefresh } from './ingest';
 
 const app = new Hono<WorkerEnv>();
 app.use('*', async (c, next) => {
@@ -48,17 +47,24 @@ export default {
     switch (controller.cron) {
       case '*/10 * * * *':
       case '30 3 * * *': {
-        if (!env.YOUTUBE_API_KEY) {
+        const isIngest = controller.cron === '*/10 * * * *';
+        const apiKey = env.YOUTUBE_API_KEY?.trim();
+        if (!apiKey) {
+          const now = Date.now();
+          // One write statement serializes the check and insert across both crons.
+          await env.DB.prepare(`
+            INSERT INTO ingest_log (at, job, units, ok, message)
+            SELECT ?, ?, 0, 0, 'YOUTUBE_API_KEY not configured'
+            WHERE NOT EXISTS (
+              SELECT 1 FROM ingest_log
+              WHERE ok = 0 AND message = 'YOUTUBE_API_KEY not configured' AND at > ?
+            )
+          `).bind(now, isIngest ? 'ingest' : 'refresh', now - 3_600_000).run();
           console.warn('YouTube jobs skipped because the API key is missing', controller.cron);
           return;
         }
-        const config = resolveIngestConfig(env);
-        const client = new YouTubeClient({
-          apiKey: env.YOUTUBE_API_KEY,
-          quota: new D1QuotaLedger(env.DB, config.dailyQuotaStop),
-        });
-        const tick = controller.cron === '*/10 * * * *' ? ingestTick : refreshTick;
-        await tick(env.DB, client, config);
+        const tick = isIngest ? runScheduledIngest : runScheduledRefresh;
+        await tick({ ...env, YOUTUBE_API_KEY: apiKey });
         return;
       }
       case '0 20 * * *': {
