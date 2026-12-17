@@ -1,6 +1,34 @@
+import { cloudflareTest, readD1Migrations } from '@cloudflare/vitest-pool-workers';
 import { defineConfig } from 'vitest/config';
 
-// Pure/unit tests (shared, worker/schedule, src hooks). Codex adds a Workers-pool project for Worker integration tests.
-export default defineConfig({
-  test: { include: ['shared/**/*.test.ts', 'worker/**/*.test.ts', 'src/**/*.test.{ts,tsx}', 'seed/**/*.test.ts'], environment: 'node' },
-});
+export default defineConfig(async () => ({
+  test: {
+    projects: [
+      {
+        test: {
+          name: 'unit',
+          include: ['shared/**/*.test.ts', 'worker/**/*.test.ts', 'src/**/*.test.{ts,tsx}', 'seed/**/*.test.ts'],
+          environment: 'node',
+        },
+      },
+      {
+        plugins: [cloudflareTest({
+          main: './worker/index.ts',
+          miniflare: {
+            // The pinned pool bundles workerd 2026-08-22. Production uses the Wrangler date.
+            compatibilityDate: '2026-08-22',
+            compatibilityFlags: ['nodejs_compat'],
+            d1Databases: ['DB'],
+            kvNamespaces: ['CACHE'],
+            bindings: {
+              SCHEDULE_SALT: 'test-salt',
+              DAILY_QUOTA_STOP: '8000',
+              TEST_MIGRATIONS: await readD1Migrations('./migrations'),
+            },
+          },
+        })],
+        test: { name: 'worker', include: ['worker/**/*.worker-test.ts'] },
+      },
+    ],
+  },
+}));
