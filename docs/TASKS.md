@@ -20,3 +20,8 @@ _Updated 2026-12-17:_ TT-PM0 done on `main` (build/test/lint/typecheck/dry-run g
 | TT-G5 | gemini | next | | resolver + refresh-now wiring |
 | TT-P5 | copilot | in progress | copilot/phase1 | |
 | TT-C4 | codex | next | codex/phase1 | RELEASE.md + runbook |
+
+## Phase 4 status (2026-12-17)
+- TT-PM1 (PM): e2e suite in `tests/e2e` — no-overlap (4 viewports), axe a11y (7 routes x 4 viewports), live real-data tune-in. 40 passing. Lighthouse a11y 100 (Copilot). **Not yet run:** Lighthouse mobile Performance, 3-day quota soak (#8, needs deployed Worker), TV D-pad manual pass.
+- TT-P5, TT-G5, TT-C4: merged.
+- TT-PM2: tagged `v0.1.0-rc1` locally (no remote yet).
