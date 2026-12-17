@@ -251,6 +251,7 @@ export default function Watch() {
             </div>
           )}
           {!fixtureMode && lineupResult.loading && <p role="status">Loading channel lineup…</p>}
+          {!fixtureMode && lineup && !lineup.channels.length && <p>Channels are still warming up — check back soon.</p>}
           <Button variant="primary" size="lg" onClick={enterWatch} disabled={!fixtureMode && !lineup?.channels.length}>
             Tune In
           </Button>

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import type { Channel, GuideResponse, Lineup, Slot } from '../../shared/contract';
 import { Button, ChannelBadge, Chip, Sheet } from '../components';
 import { useServerNow } from '../hooks/useServerNow';
@@ -37,7 +37,8 @@ export default function Guide() {
   const to = windowStart + WINDOW_END_MS;
   const apiGenre = genre === 'all' || genre === 'favorites' ? '' : `&genre=${encodeURIComponent(genre)}`;
   const guidePath = `/api/guide?from=${Math.floor(from)}&to=${Math.floor(to)}${apiGenre}`;
-  const guideResult = useApiResource<GuideResponse>(guidePath, !fixtureMode && serverTime.synced);
+  const hasLiveChannels = Boolean(lineup?.channels.length);
+  const guideResult = useApiResource<GuideResponse>(guidePath, !fixtureMode && hasLiveChannels && serverTime.synced);
 
   useEffect(() => {
     const media = window.matchMedia('(max-width: 767px)');
@@ -97,6 +98,7 @@ export default function Guide() {
   });
 
   const onGridKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (!(event.target instanceof Element) || !event.target.closest('[data-row][data-col]')) return;
     const { row, col } = focusCell;
     const page = Math.max(1, Math.floor((scrollRef.current?.clientHeight ?? 560) / ROW_HEIGHT) - 1);
     const moves: Record<string, [number, number]> = {
@@ -117,10 +119,12 @@ export default function Guide() {
 
   const isLoading = !fixtureMode && (
     lineupResult.loading ||
-    (serverTime.synced && guideResult.loading) ||
-    (!serverTime.synced && !serverTime.error)
+    (hasLiveChannels && (
+      (serverTime.synced && guideResult.loading) ||
+      (!serverTime.synced && !serverTime.error)
+    ))
   );
-  const error = !fixtureMode ? (lineupResult.error ?? serverTime.error ?? guideResult.error) : null;
+  const error = !fixtureMode ? (lineupResult.error ?? (hasLiveChannels ? serverTime.error ?? guideResult.error : null)) : null;
 
   return (
     <section className="guide-page">
@@ -147,9 +151,15 @@ export default function Guide() {
         </div>
       )}
       {isLoading && <p className="loading-inline" role="status">Loading program guide…</p>}
-      {!isLoading && !error && !channels.length && <p className="empty-state">No channels match this filter yet.</p>}
-      <div className="guide-grid-shell">
-        <div className="guide-grid" role="grid" aria-label="Channel guide" aria-rowcount={channels.length + 1} aria-colcount={COLUMN_COUNT} onKeyDown={onGridKeyDown}>
+      {!isLoading && !error && !channels.length && (
+        <div className="empty-state">
+          {hasLiveChannels
+            ? <p>No channels match this filter yet.</p>
+            : <><p>Channels are still warming up — check back soon.</p><Link className="cw-button cw-button--secondary cw-button--md" to={{ pathname: '/browse', search: location.search }}>Browse channels</Link></>}
+        </div>
+      )}
+      {channels.length > 0 && <div className="guide-grid-shell">
+        <div className="guide-grid" role="grid" aria-label="Channel guide" tabIndex={0} aria-rowcount={channels.length + 1} aria-colcount={COLUMN_COUNT} onKeyDown={onGridKeyDown}>
           <div className="guide-time-header" role="row" aria-rowindex={1}>
             <div className="guide-channel-column" role="columnheader">Channel</div>
             {ticks.map((tick) => (
@@ -158,7 +168,7 @@ export default function Guide() {
               </div>
             ))}
           </div>
-          <div className="guide-viewport" ref={scrollRef} role="rowgroup" onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}>
+          <div className="guide-viewport" ref={scrollRef} role="rowgroup" aria-label="Channel guide rows" tabIndex={0} onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}>
             <div role="presentation" style={{ height: channels.length * ROW_HEIGHT, position: 'relative' }}>
               {currentTime > 0 && (
                 <span
@@ -208,7 +218,7 @@ export default function Guide() {
             </div>
           </div>
         </div>
-      </div>
+      </div>}
       <Sheet open={Boolean(selectedSlot)} title="Program details" onClose={() => setSelectedSlot(null)}>
         {selectedSlot && (
           <div className="slot-details">
