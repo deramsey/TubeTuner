@@ -4,6 +4,11 @@
   X-Content-Type-Options: nosniff
   Permissions-Policy: autoplay=(self "https://www.youtube.com" "https://www.youtube-nocookie.com"), fullscreen=(self "https://www.youtube.com" "https://www.youtube-nocookie.com"), encrypted-media=(self "https://www.youtube.com" "https://www.youtube-nocookie.com"), picture-in-picture=(self "https://www.youtube.com" "https://www.youtube-nocookie.com")
 
+/sw.js
+  Cache-Control: no-cache
+/manifest.webmanifest
+  Content-Type: application/manifest+json
+
 /admin
   X-Robots-Tag: noindex, nofollow, noarchive
 /admin/*
