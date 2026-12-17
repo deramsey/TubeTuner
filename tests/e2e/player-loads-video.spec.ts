@@ -52,6 +52,6 @@ test('tune-in calls loadVideoById even though YT.Player replaces its mount eleme
   await page.getByRole('button', { name: /tune in/i }).click();
   await expect(page.locator('iframe[data-fake-yt]')).toHaveCount(1, { timeout: 10_000 });
   await expect
-    .poll(async () => (await page.evaluate(() => (window as any).__calls as unknown[][])).some((c) => c[0] === 'loadVideoById'), { timeout: 8_000, message: 'engine never called loadVideoById (player stays blank)' })
+    .poll(async () => (await page.evaluate(() => (window as unknown as { __calls: unknown[][] }).__calls)).some((c) => c[0] === 'loadVideoById'), { timeout: 8_000, message: 'engine never called loadVideoById (player stays blank)' })
     .toBe(true);
 });
