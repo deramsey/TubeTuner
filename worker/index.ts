@@ -7,6 +7,8 @@ import { createAdminRoutes } from './routes/admin';
 import { reportRoutes } from './routes/report';
 import { publicRoutes } from './routes/public';
 import { prewarmSchedules, scheduleWindow } from './schedule/store';
+import { ingestTick, refreshTick, resolveIngestConfig } from './ingest';
+import { D1QuotaLedger, YouTubeClient } from './youtube';
 
 const app = new Hono<WorkerEnv>();
 app.use('*', async (c, next) => {
@@ -44,9 +46,21 @@ export default {
   fetch: app.fetch,
   async scheduled(controller: ScheduledController, env: Bindings, ctx: CronContext): Promise<void> {
     switch (controller.cron) {
-      case '*/10 * * * *': // TT-G3: ingestTick
-      case '30 3 * * *': // TT-G3: refreshTick
+      case '*/10 * * * *':
+      case '30 3 * * *': {
+        if (!env.YOUTUBE_API_KEY) {
+          console.warn('YouTube jobs skipped because the API key is missing', controller.cron);
+          return;
+        }
+        const config = resolveIngestConfig(env);
+        const client = new YouTubeClient({
+          apiKey: env.YOUTUBE_API_KEY,
+          quota: new D1QuotaLedger(env.DB, config.dailyQuotaStop),
+        });
+        const tick = controller.cron === '*/10 * * * *' ? ingestTick : refreshTick;
+        await tick(env.DB, client, config);
         return;
+      }
       case '0 20 * * *': {
         const now = Date.now();
         await env.DB.batch([
