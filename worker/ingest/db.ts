@@ -21,6 +21,8 @@ export interface ChannelRow {
   last_refreshed_at: number | null;
   created_at: number;
   updated_at: number;
+  /** Non-null when selected from a queued admin refresh request (migrations/0003_admin.sql). */
+  refresh_requested_at?: number | null;
 }
 
 export interface VideoUpsertRow {
@@ -47,18 +49,30 @@ export async function selectStaleChannels(db: D1Database, limit: number): Promis
   if (limit <= 0) return [];
   const res = await db
     .prepare(
-      `SELECT * FROM channels
-       WHERE enabled = 1 AND status != 'disabled'
+      `SELECT c.*, r.requested_at AS refresh_requested_at
+       FROM channels c
+       LEFT JOIN channel_refresh_requests r ON r.channel_id = c.id
+       WHERE c.enabled = 1 AND c.status != 'disabled'
        ORDER BY
-         CASE WHEN ingest_cursor IS NOT NULL THEN 0 ELSE 1 END ASC,
-         CASE WHEN last_ingested_at IS NULL THEN 0 ELSE 1 END ASC,
-         last_ingested_at ASC,
-         created_at ASC
+         CASE WHEN r.requested_at IS NOT NULL THEN 0 ELSE 1 END ASC,
+         r.requested_at ASC,
+         CASE WHEN c.ingest_cursor IS NOT NULL THEN 0 ELSE 1 END ASC,
+         CASE WHEN c.last_ingested_at IS NULL THEN 0 ELSE 1 END ASC,
+         c.last_ingested_at ASC,
+         c.created_at ASC
        LIMIT ?`,
     )
     .bind(limit)
     .all<ChannelRow>();
   return res.results;
+}
+
+export async function dequeueRefreshRequest(db: D1Database, channelId: string): Promise<void> {
+  await db.prepare('DELETE FROM channel_refresh_requests WHERE channel_id = ?').bind(channelId).run();
+}
+
+export async function bumpLineupRevision(db: D1Database): Promise<void> {
+  await db.prepare('UPDATE lineup_revision SET revision = revision + 1 WHERE id = 1').run();
 }
 
 export async function getChannelRow(db: D1Database, channelId: string): Promise<ChannelRow | null> {
@@ -329,6 +343,10 @@ export async function recomputeChannelStatus(
     .prepare('UPDATE channels SET eligible_count = ?, status = ?, updated_at = ? WHERE id = ?')
     .bind(eligibleCount, status, now, channelId)
     .run();
+
+  if (status !== channel.status && (status === 'live' || channel.status === 'live')) {
+    await bumpLineupRevision(db);
+  }
 
   return { eligibleCount, status };
 }

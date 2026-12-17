@@ -1,0 +1,957 @@
+[
+  {
+    "channel_id": "UCHnyfMqiRRG1u-2MsSQLbXA",
+    "handle": "@veritasium",
+    "title": "Veritasium",
+    "avatar_url": "https://yt3.ggpht.com/7vCbvtCqtjQ3YLgsJt7Y952MQV1sBvhllSCSxHP8_sVZdcPCBrITfhkN2RdyCuwPnsByq-1GoA=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UUHnyfMqiRRG1u-2MsSQLbXA",
+    "primary_genre": "science",
+    "genres": [
+      "science",
+      "history"
+    ],
+    "number": 101
+  },
+  {
+    "channel_id": "UCY1kMZp36IQSyNx_9h4mpCg",
+    "handle": "@markrober",
+    "title": "Mark Rober",
+    "avatar_url": "https://yt3.ggpht.com/ytc/AIdro_ksXY2REjZ6gYKSgnWT5jC_zT9mX900vyFtVinR8KbHww=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UUY1kMZp36IQSyNx_9h4mpCg",
+    "primary_genre": "science",
+    "genres": [
+      "science",
+      "makers"
+    ],
+    "number": 102
+  },
+  {
+    "channel_id": "UCvjgXvBlbQiydffZU7m1_aw",
+    "handle": "@thecodingtrain",
+    "title": "The Coding Train",
+    "avatar_url": "https://yt3.ggpht.com/jx7pgOZeAW4tzBUOW3WVTCi8_RJEWZkJS4AiThnYvoS8TaL5zPwOk0gqBftyya9EMhOm80Yhgw=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UUvjgXvBlbQiydffZU7m1_aw",
+    "primary_genre": "tech",
+    "genres": [
+      "tech",
+      "art-music"
+    ],
+    "number": 201
+  },
+  {
+    "channel_id": "UCJ2ZDzMRgSrxmwphstrm8Ww",
+    "handle": "@smoshgames",
+    "title": "Smosh Games",
+    "avatar_url": "https://yt3.ggpht.com/ytc/AIdro_noAvfLiftnnGZwsTFt6GD4UKSxhNJRIUWntPUL47rziiXo=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UUJ2ZDzMRgSrxmwphstrm8Ww",
+    "primary_genre": "gaming",
+    "genres": [
+      "gaming",
+      "comedy"
+    ],
+    "number": 301
+  },
+  {
+    "channel_id": "UCAJ41d46i6mcNAsvsWRc9hw",
+    "handle": "@captainsparklez2",
+    "title": "CaptainSparklez 2",
+    "avatar_url": "https://yt3.ggpht.com/ytc/AIdro_kRgAKtat508Fqse7RQc2Da35ejrbdnHVCmjYbEf2APzA=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UUAJ41d46i6mcNAsvsWRc9hw",
+    "primary_genre": "gaming",
+    "genres": [
+      "gaming"
+    ],
+    "number": 302
+  },
+  {
+    "channel_id": "UCrPseYLGpNygVi34QpGNqpA",
+    "handle": "@ludwig",
+    "title": "Ludwig",
+    "avatar_url": "https://yt3.ggpht.com/ytc/AIdro_nBvD2_i9JPqMIZoH-3Pct438PAEd1d4rLEd1LCCLEEmKc=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UUrPseYLGpNygVi34QpGNqpA",
+    "primary_genre": "gaming",
+    "genres": [
+      "gaming",
+      "comedy"
+    ],
+    "number": 303
+  },
+  {
+    "channel_id": "UCX6OQ3DkcsbYNE6H8uQQuVA",
+    "handle": "@mrbeast",
+    "title": "MrBeast",
+    "avatar_url": "https://yt3.ggpht.com/nxYrc_1_2f77DoBadyxMTmv7ZpRZapHR5jbuYe7PlPd5cIRJxtNNEYyOC0ZsxaDyJJzXrnJiuDE=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UUX6OQ3DkcsbYNE6H8uQQuVA",
+    "primary_genre": "comedy",
+    "genres": [
+      "comedy"
+    ],
+    "number": 401
+  },
+  {
+    "channel_id": "UCRijo3ddMTht_IHyNSNXpNQ",
+    "handle": "@dudeperfect",
+    "title": "Dude Perfect",
+    "avatar_url": "https://yt3.ggpht.com/nZRsCgyfOVFhBzY-YFV8AhdMcYAybNZ8uttjcsrUGOnGRSVF5yKqRh6XHIs_o03TcbixvlOZ=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UURijo3ddMTht_IHyNSNXpNQ",
+    "primary_genre": "comedy",
+    "genres": [
+      "comedy",
+      "outdoors"
+    ],
+    "number": 402
+  },
+  {
+    "channel_id": "UCPDXXXJj9nax0fr0Wfc048g",
+    "handle": "@dropout",
+    "title": "Dropout",
+    "avatar_url": "https://yt3.ggpht.com/TqJSwfiu1KBMDnN72-qD9GNwMjpQaRdPboTAstcxPmwsUpEggPzS7Uq7ytEfb4-9Ha5YXEyGMQ=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UUPDXXXJj9nax0fr0Wfc048g",
+    "primary_genre": "comedy",
+    "genres": [
+      "comedy",
+      "gaming"
+    ],
+    "number": 403
+  },
+  {
+    "channel_id": "UCY30JRSgfhYXA6i6xX1erWg",
+    "handle": "@smosh",
+    "title": "Smosh",
+    "avatar_url": "https://yt3.ggpht.com/7WiYNRhekvu81d3UeA1LUmuUmpkienqw-Kfsh7tvCEqWARB6ozpqs4XhZ5w-RdPGcaopLK7KYw=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UUY30JRSgfhYXA6i6xX1erWg",
+    "primary_genre": "comedy",
+    "genres": [
+      "comedy"
+    ],
+    "number": 404
+  },
+  {
+    "channel_id": "UCEyodonqP_80YrDvattntmw",
+    "handle": "@smoshcast",
+    "title": "SmoshCast",
+    "avatar_url": "https://yt3.ggpht.com/DCTe_G1gghiGEVUhOnH_ld_uFKh3XVSxRvcWWqTvadDJN_SKVTn2lBqxBZgqOMpeAmVgFod_vfk=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UUEyodonqP_80YrDvattntmw",
+    "primary_genre": "comedy",
+    "genres": [
+      "comedy"
+    ],
+    "number": 405
+  },
+  {
+    "channel_id": "UC4PooiX37Pld1T8J5SYT-SQ",
+    "handle": "@goodmythicalmorning",
+    "title": "Good Mythical Morning",
+    "avatar_url": "https://yt3.ggpht.com/wgE-FDE-6LkWcVtmWpUipGSttE3CI-hYTJ0ICSatwVUbvJPJQQ32x0iEdLP5UOeD03wH6UlV=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UU4PooiX37Pld1T8J5SYT-SQ",
+    "primary_genre": "comedy",
+    "genres": [
+      "comedy",
+      "food"
+    ],
+    "number": 406
+  },
+  {
+    "channel_id": "UCfbnTUxUech4P1XgYUwYuKA",
+    "handle": "@coldones",
+    "title": "Cold Ones",
+    "avatar_url": "https://yt3.ggpht.com/ytc/AIdro_l-hZBdyY-T1m9BBQh_av9T1LrXlNuo22ly_Me20vX-gwI=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UUfbnTUxUech4P1XgYUwYuKA",
+    "primary_genre": "comedy",
+    "genres": [
+      "comedy"
+    ],
+    "number": 407
+  },
+  {
+    "channel_id": "UCpqH8-BBNTsluhcOzFKWLuw",
+    "handle": "@mattymatheson",
+    "title": "MATTY MATHESON",
+    "avatar_url": "https://yt3.ggpht.com/rA2eq4KyOXr4Vkk8pKNvqD4LpvgfGdcLccGIgmGt0n6tGIWW4seGBtbWX-BTo--EJFDPuRdx=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UUpqH8-BBNTsluhcOzFKWLuw",
+    "primary_genre": "food",
+    "genres": [
+      "food",
+      "comedy"
+    ],
+    "number": 501
+  },
+  {
+    "channel_id": "UCfpCQ89W9wjkHc8J_6eTbBg",
+    "handle": "@outdoorboys",
+    "title": "Outdoor Boys",
+    "avatar_url": "https://yt3.ggpht.com/ytc/AIdro_kMwdFZd-Nl1trq6PgKkkqH58o9Lj0phbNoTaFTtNeoNg4=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UUfpCQ89W9wjkHc8J_6eTbBg",
+    "primary_genre": "outdoors",
+    "genres": [
+      "outdoors"
+    ],
+    "number": 601
+  },
+  {
+    "channel_id": "UCFYs3KYHDPoZfwGv0A4sYGQ",
+    "handle": "@lifeoftom",
+    "title": "Life of Tom",
+    "avatar_url": "https://yt3.ggpht.com/ytc/AIdro_k8dPTbU7fIFy7ORxTXLbv6-UB9oIrSahyohv19Ep_Q4pY=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UUFYs3KYHDPoZfwGv0A4sYGQ",
+    "primary_genre": "outdoors",
+    "genres": [
+      "outdoors",
+      "autos"
+    ],
+    "number": 602
+  },
+  {
+    "channel_id": "UCtinbF-Q-fVthA0qrFQTgXQ",
+    "handle": "@casey",
+    "title": "CaseyNeistat",
+    "avatar_url": "https://yt3.ggpht.com/ytc/AIdro_n4AHNRd0upuWqg3NZq4iXWP5JSbnKHh_nbzhOmgGzUc3k=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UUtinbF-Q-fVthA0qrFQTgXQ",
+    "primary_genre": "outdoors",
+    "genres": [
+      "outdoors",
+      "art-music"
+    ],
+    "number": 603
+  },
+  {
+    "channel_id": "UCAIej2uMfGMt3WhMmnLIXRA",
+    "handle": "@lydiahewittlee",
+    "title": "Lydia Hewitt-Lee",
+    "avatar_url": "https://yt3.ggpht.com/sFyC8z9URvJ-pTROmmmpR5HbREryaZAf7Xe4ud6wgr_5sRdjOyxTCmCd9TTkymrsFdvJV2bI=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UUAIej2uMfGMt3WhMmnLIXRA",
+    "primary_genre": "outdoors",
+    "genres": [
+      "outdoors",
+      "comedy"
+    ],
+    "number": 604
+  },
+  {
+    "channel_id": "UCi5jpySuUo6z1YYvFxNAI1Q",
+    "handle": "@chrisoffroads",
+    "title": "Chris Tate",
+    "avatar_url": "https://yt3.ggpht.com/1zWZ3tudPP1RRgYlr8Klu_ji_O9QkxzgrcXLQFqajdfi2iMs20VLx2BLINyfAxLH4agytnrhIQ=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UUi5jpySuUo6z1YYvFxNAI1Q",
+    "primary_genre": "autos",
+    "genres": [
+      "autos",
+      "outdoors"
+    ],
+    "number": 901
+  },
+  {
+    "channel_id": "UC6x7GwJxuoABSosgVXDYtTw",
+    "handle": "@iliketomakestuff",
+    "title": "I Like To Make Stuff",
+    "avatar_url": "https://yt3.ggpht.com/ytc/AIdro_k7Tuoc5e1fz3BPfITAB9k8yS_gmD0xjqlAGN5zHXcZAMk=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UU6x7GwJxuoABSosgVXDYtTw",
+    "primary_genre": "makers",
+    "genres": [
+      "makers",
+      "tech"
+    ],
+    "number": 701
+  },
+  {
+    "channel_id": "UC42VsoDtra5hMiXZSsD6eGg",
+    "handle": "@modernrogue",
+    "title": "The Modern Rogue",
+    "avatar_url": "https://yt3.ggpht.com/SubLYgAGz-IkTOCkFaJxlmaQoZlQb4llcU0JjChole49qBwBWUqYLOsbn0p5ky8aYjytqyv4qQ=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UU42VsoDtra5hMiXZSsD6eGg",
+    "primary_genre": "makers",
+    "genres": [
+      "makers",
+      "comedy"
+    ],
+    "number": 702
+  },
+  {
+    "channel_id": "UCWizIdwZdmr43zfxlCktmNw",
+    "handle": "@alecsteele",
+    "title": "Alec Steele",
+    "avatar_url": "https://yt3.ggpht.com/J2JIG7iVe_-nH8Ra5MWb23wE65f6ODZr-59HbZyhOw-dxNOscTW0n2ida8lnUCLDl2BIjOP_RQ=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UUWizIdwZdmr43zfxlCktmNw",
+    "primary_genre": "makers",
+    "genres": [
+      "makers"
+    ],
+    "number": 703
+  },
+  {
+    "channel_id": "UCxcnsr1R5Ge_fbTu5ajt8DQ",
+    "handle": "@bobross_thejoyofpainting",
+    "title": "Bob Ross",
+    "avatar_url": "https://yt3.ggpht.com/_JeSHmzSY045bgMXcxOIXTSdURg8BvhrlUFIXqcmbL5hZONejX8eOuoErMYdaerrXqkP1LasaQ=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UUxcnsr1R5Ge_fbTu5ajt8DQ",
+    "primary_genre": "art-music",
+    "genres": [
+      "art-music"
+    ],
+    "number": 1001
+  },
+  {
+    "channel_id": "UCSJ4gkVC6NrvII8umztf0Ow",
+    "handle": "@lofigirl",
+    "title": "Lofi Girl",
+    "avatar_url": "https://yt3.ggpht.com/REcZL_LGu0DaDaC-G7VIbN0uE_5l-i_dw6ZvOETRnY3pRhUmfkOq6C1MLephPZkV4VSzQAhEi_4=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UUSJ4gkVC6NrvII8umztf0Ow",
+    "primary_genre": "art-music",
+    "genres": [
+      "art-music"
+    ],
+    "number": 1002
+  },
+  {
+    "channel_id": "UC9RM-iSvTu1uPJb8X5yp3EQ",
+    "handle": "@wendoverproductions",
+    "title": "Wendover Productions",
+    "avatar_url": "https://yt3.ggpht.com/OnFIYArpFofrmngLXAsDGHsoVUpPA-yW3oD2ug7J2tq7H4BUcnnQvyfaQ8vw6s5JCiXJu1hb5A=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UU9RM-iSvTu1uPJb8X5yp3EQ",
+    "primary_genre": "history",
+    "genres": [
+      "history",
+      "science"
+    ],
+    "number": 801
+  },
+  {
+    "channel_id": "UCBJycsmduvYEL83R_U4JriQ",
+    "handle": "@mkbhd",
+    "title": "Marques Brownlee",
+    "avatar_url": "https://yt3.ggpht.com/qu4TmIaYUlS41-dJ9gZ7DUR3nilvmB5_11i6OKSdvNnBNiyOusZP1bMN6ICnuxtjFBb6ioKgRQ=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UUBJycsmduvYEL83R_U4JriQ",
+    "primary_genre": "tech",
+    "genres": [
+      "tech"
+    ],
+    "number": 202
+  },
+  {
+    "channel_id": "UCJHA_jMfCvEnv-3kRjTCQXw",
+    "handle": "@bingingwithbabish",
+    "title": "Binging with Babish",
+    "avatar_url": "https://yt3.ggpht.com/AlCRk3X8JvmNqHC7R3c7yVDQaGyUvMAd3GXY77vTgzGS1Qa_vlVFY0ZNSH56otpeBKDq3gF-yw=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UUJHA_jMfCvEnv-3kRjTCQXw",
+    "primary_genre": "food",
+    "genres": [
+      "food"
+    ],
+    "number": 502
+  },
+  {
+    "channel_id": "UCuCkxoKLYO_EQ2GeFtbM_bw",
+    "handle": "@halfasinteresting",
+    "title": "Half as Interesting",
+    "avatar_url": "https://yt3.ggpht.com/ytc/AIdro_lrhEmfrgwQlzJM4UwITdeCak68LTWLaJ6_2bbofLCFb3s=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UUuCkxoKLYO_EQ2GeFtbM_bw",
+    "primary_genre": "history",
+    "genres": [
+      "history",
+      "comedy"
+    ],
+    "number": 802
+  },
+  {
+    "channel_id": "UCes1EvRjcKU4sY_UEavndBw",
+    "handle": "@chrisfix",
+    "title": "ChrisFix",
+    "avatar_url": "https://yt3.ggpht.com/ytc/AIdro_lsMlPXxQcSMI_EveG6eb7sd1T9vFkEQrXKruSjabO_ANY=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UUes1EvRjcKU4sY_UEavndBw",
+    "primary_genre": "autos",
+    "genres": [
+      "autos",
+      "makers"
+    ],
+    "number": 902
+  },
+  {
+    "channel_id": "UC6107grRI4m0o2-emgoDnAA",
+    "handle": "@smartereveryday",
+    "title": "SmarterEveryDay",
+    "avatar_url": "https://yt3.ggpht.com/ytc/AIdro_l59Ewmp0DHZBRWbY9dVqjd2_mWwvrn8ad0bJfmdbMRYcA=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UU6107grRI4m0o2-emgoDnAA",
+    "primary_genre": "science",
+    "genres": [
+      "science",
+      "makers"
+    ],
+    "number": 103
+  },
+  {
+    "channel_id": "UCXuqSBlHAE6Xw-yeJA0Tunw",
+    "handle": "@linustechtips",
+    "title": "Linus Tech Tips",
+    "avatar_url": "https://yt3.ggpht.com/gnvYLhXy8FAlPXZ2RTrkrgj-5kyt0vdE2FUGVOiKGdEZIa-wN5A-7nwZBlWJLzUMmoh1NWAU=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UUXuqSBlHAE6Xw-yeJA0Tunw",
+    "primary_genre": "tech",
+    "genres": [
+      "tech",
+      "gaming"
+    ],
+    "number": 203
+  },
+  {
+    "channel_id": "UCqqJQ_cXSat0KIAVfIfKkVA",
+    "handle": "@jkenjilopezalt",
+    "title": "J. Kenji López-Alt",
+    "avatar_url": "https://yt3.ggpht.com/tEql8Eq4IgP3UNx5v646k5U1QKidegUlZRvS18PyF2WM9YGt770IlxFVRrdDatLKHRCFuv9kfA=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UUqqJQ_cXSat0KIAVfIfKkVA",
+    "primary_genre": "food",
+    "genres": [
+      "food",
+      "science"
+    ],
+    "number": 503
+  },
+  {
+    "channel_id": "UCNIuvl7V8zACPpTmmNIqP2A",
+    "handle": "@oversimplified",
+    "title": "OverSimplified",
+    "avatar_url": "https://yt3.ggpht.com/ytc/AIdro_nbHJmmJigQKWgdRGLBfVXYqRAsc1QMp3SfVEAwjMp9o-o=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UUNIuvl7V8zACPpTmmNIqP2A",
+    "primary_genre": "history",
+    "genres": [
+      "history",
+      "comedy"
+    ],
+    "number": 803
+  },
+  {
+    "channel_id": "UCsqjHFMB_JYTaEnf_vmTNqg",
+    "handle": "@dougdemuro",
+    "title": "Doug DeMuro",
+    "avatar_url": "https://yt3.ggpht.com/W6w6akkZXHRqm2u2RDjhENaOC2ToYUaxZCVS8zy_zJ3Teq0RlTdRRmw9EE_L8hDudLQ6dOz9=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UUsqjHFMB_JYTaEnf_vmTNqg",
+    "primary_genre": "autos",
+    "genres": [
+      "autos"
+    ],
+    "number": 903
+  },
+  {
+    "channel_id": "UC4eYXhJI4-7wSWc8UNRwD4A",
+    "handle": "@nprmusic",
+    "title": "NPR Music",
+    "avatar_url": "https://yt3.ggpht.com/IXJZjJSYR9kfnUcHwIzAYjunIfovC2QYOOAseZxrDHBwvCKQEHBNcdC6PmNxn8EALE357U3vvhE=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UU4eYXhJI4-7wSWc8UNRwD4A",
+    "primary_genre": "art-music",
+    "genres": [
+      "art-music"
+    ],
+    "number": 1003
+  },
+  {
+    "channel_id": "UCsXVk37bltHxD1rDPwtNM8Q",
+    "handle": "@kurzgesagt",
+    "title": "Kurzgesagt – In a Nutshell",
+    "avatar_url": "https://yt3.ggpht.com/ytc/AIdro_n1Ribd7LwdP_qKtqWL3ZDfIgv9M1d6g78VwpHGXVR2Ir4=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UUsXVk37bltHxD1rDPwtNM8Q",
+    "primary_genre": "science",
+    "genres": [
+      "science",
+      "art-music"
+    ],
+    "number": 104
+  },
+  {
+    "channel_id": "UCy0tKL1T7wFoYcxCe0xjN6Q",
+    "handle": "@technologyconnections",
+    "title": "Technology Connections",
+    "avatar_url": "https://yt3.ggpht.com/ytc/AIdro_lG8iUz4mpHBrzJSDYEKT0qe2XmhZUUUzhzcJbz9cE3rQ=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UUy0tKL1T7wFoYcxCe0xjN6Q",
+    "primary_genre": "tech",
+    "genres": [
+      "tech",
+      "history"
+    ],
+    "number": 204
+  },
+  {
+    "channel_id": "UCqJ-Xo29CKyLTjn6z2XwYAw",
+    "handle": "@gmtk",
+    "title": "Game Maker's Toolkit",
+    "avatar_url": "https://yt3.ggpht.com/fZzS7tuwCW14i6tAAtGG6q8E1Y3-_k2G36mbn7VNKHOwtaJ4vKF8Es8Ky6745TiNGOAVSAyR6A=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UUqJ-Xo29CKyLTjn6z2XwYAw",
+    "primary_genre": "gaming",
+    "genres": [
+      "gaming",
+      "tech"
+    ],
+    "number": 304
+  },
+  {
+    "channel_id": "UC9_p50tH3WmMslWRWKnM7dQ",
+    "handle": "@aragusea",
+    "title": "Adam Ragusea",
+    "avatar_url": "https://yt3.ggpht.com/ytc/AIdro_k1Qk7novhk1zSZqL-Ws8Xp3cFPPtvzdhroHp1DMMOO1Go=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UU9_p50tH3WmMslWRWKnM7dQ",
+    "primary_genre": "food",
+    "genres": [
+      "food",
+      "science"
+    ],
+    "number": 504
+  },
+  {
+    "channel_id": "UCiDJtJKMICpb9B1qf7qjEOA",
+    "handle": "@tested",
+    "title": "Adam Savage’s Tested",
+    "avatar_url": "https://yt3.ggpht.com/ytc/AIdro_lJNRS5W3nnMhU5L_V3Nl2zqoJTh1POU3hrHSYYIzLCycE=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UUiDJtJKMICpb9B1qf7qjEOA",
+    "primary_genre": "makers",
+    "genres": [
+      "makers",
+      "tech"
+    ],
+    "number": 704
+  },
+  {
+    "channel_id": "UCP5tjEmvPItGyLhmjdwP7Ww",
+    "handle": "@reallifelore",
+    "title": "RealLifeLore",
+    "avatar_url": "https://yt3.ggpht.com/ytc/AIdro_lK3FQppzWeqpXhyk8SpqvzzlrKr-pqjpRtY3PUfeF9poY=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UUP5tjEmvPItGyLhmjdwP7Ww",
+    "primary_genre": "history",
+    "genres": [
+      "history",
+      "science"
+    ],
+    "number": 804
+  },
+  {
+    "channel_id": "UCNSMdQtn1SuFzCZjfK2C7dQ",
+    "handle": "@fortnine",
+    "title": "FortNine",
+    "avatar_url": "https://yt3.ggpht.com/ytc/AIdro_ks7phsCwbZe1JLL3RfjdxCJKAnno_ofGrPUkc53hR1vg=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UUNSMdQtn1SuFzCZjfK2C7dQ",
+    "primary_genre": "autos",
+    "genres": [
+      "autos",
+      "science"
+    ],
+    "number": 904
+  },
+  {
+    "channel_id": "UC3I2GFN_F8WudD_2jUZbojA",
+    "handle": "@kexp",
+    "title": "KEXP",
+    "avatar_url": "https://yt3.ggpht.com/cl8yKGTNMIspmtTvc0UJIiFzn3b0jH-eOlSBwd4ODVbXNkxUEZ-7JVlCZi2DRPw8qtIDv-jN2Gg=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UU3I2GFN_F8WudD_2jUZbojA",
+    "primary_genre": "art-music",
+    "genres": [
+      "art-music"
+    ],
+    "number": 1004
+  },
+  {
+    "channel_id": "UCYO_jab_esuFRV4b17AJtAw",
+    "handle": "@3blue1brown",
+    "title": "3Blue1Brown",
+    "avatar_url": "https://yt3.ggpht.com/ytc/AIdro_nFzZFPLxPZRHcE3SSwzdrbuWqfoWYwLAu0_2iO6blQYAU=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UUYO_jab_esuFRV4b17AJtAw",
+    "primary_genre": "science",
+    "genres": [
+      "science",
+      "tech"
+    ],
+    "number": 105
+  },
+  {
+    "channel_id": "UC9-y-6csu5WGm29I7JiwpnA",
+    "handle": "@computerphile",
+    "title": "Computerphile",
+    "avatar_url": "https://yt3.ggpht.com/ebHMyRfch3u2UTZN1WQJDp9J5U7o38T_WnGkd2QhAIQwBgvozdaOCOnfDMtngtoHWutJvLl4i0c=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UU9-y-6csu5WGm29I7JiwpnA",
+    "primary_genre": "tech",
+    "genres": [
+      "tech",
+      "science"
+    ],
+    "number": 205
+  },
+  {
+    "channel_id": "UCtUbO6rBht0daVIOGML3c8w",
+    "handle": "@summoningsalt",
+    "title": "Summoning Salt",
+    "avatar_url": "https://yt3.ggpht.com/ytc/AIdro_n8NSEiNfCuno3JKW2ggFYNvxVUKPg2jzf2O_7W-pmkAv4=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UUtUbO6rBht0daVIOGML3c8w",
+    "primary_genre": "gaming",
+    "genres": [
+      "gaming",
+      "history"
+    ],
+    "number": 305
+  },
+  {
+    "channel_id": "UCDq5v10l4wkV5-ZBIJJFbzQ",
+    "handle": "@ethanchlebowski",
+    "title": "Ethan Chlebowski",
+    "avatar_url": "https://yt3.ggpht.com/ytc/AIdro_nASBGz3OXASRVham6ZgSHJrheFcXNKHtI86bw0QeA9ENc=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UUDq5v10l4wkV5-ZBIJJFbzQ",
+    "primary_genre": "food",
+    "genres": [
+      "food",
+      "science"
+    ],
+    "number": 505
+  },
+  {
+    "channel_id": "UCvK4bOhULCpmLabd2pDMtnA",
+    "handle": "@yestheory",
+    "title": "Yes Theory",
+    "avatar_url": "https://yt3.ggpht.com/bdI_oMvgn9Ib9rwv89h89Xd5TcOh2K2DEgzsJdi1dfzXPXLXj2ARFTGzs9oOu_xQLHsCjj2E=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UUvK4bOhULCpmLabd2pDMtnA",
+    "primary_genre": "outdoors",
+    "genres": [
+      "outdoors"
+    ],
+    "number": 605
+  },
+  {
+    "channel_id": "UCj1VqrHhDte54oLgPG4xpuQ",
+    "handle": "@stuffmadehere",
+    "title": "Stuff Made Here",
+    "avatar_url": "https://yt3.ggpht.com/ytc/AIdro_mzfzJ9E1WEzyt1YlPXemHOwGBBnVCKzXva_mzmS5qqMg=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UUj1VqrHhDte54oLgPG4xpuQ",
+    "primary_genre": "makers",
+    "genres": [
+      "makers",
+      "science"
+    ],
+    "number": 705
+  },
+  {
+    "channel_id": "UCsaGKqPZnGp_7N80hcHySGQ",
+    "handle": "@tastinghistory",
+    "title": "Tasting History with Max Miller",
+    "avatar_url": "https://yt3.ggpht.com/UtovQ9ZNIIMpkeSDjPzxZSlQnVjwxOjBV2tX3kKYupcH8EEeaIQ7dbMwCKXJKFfJYn4CnqPilg=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UUsaGKqPZnGp_7N80hcHySGQ",
+    "primary_genre": "history",
+    "genres": [
+      "history",
+      "food"
+    ],
+    "number": 805
+  },
+  {
+    "channel_id": "UCL6JmiMXKoXS6bpP1D3bk8g",
+    "handle": "@donut",
+    "title": "Donut",
+    "avatar_url": "https://yt3.ggpht.com/GGpLnVGMyEc8BUe1_LiRpwXg5gnMulp1HRmsyK9APujHt9VdZQNqBagltbgUSpBLqjJRnFx4=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UUL6JmiMXKoXS6bpP1D3bk8g",
+    "primary_genre": "autos",
+    "genres": [
+      "autos",
+      "comedy"
+    ],
+    "number": 905
+  },
+  {
+    "channel_id": "UCnkp4xDOwqqJD7sSM3xdUiQ",
+    "handle": "@adamneely",
+    "title": "Adam Neely",
+    "avatar_url": "https://yt3.ggpht.com/584RoBu_Mr3Ocp2I-GAomClNWH6ZeuVWeDpFAhFqziYIyTjMEoHHWzmyg8XtIN8v73eJa-19kTA=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UUnkp4xDOwqqJD7sSM3xdUiQ",
+    "primary_genre": "art-music",
+    "genres": [
+      "art-music",
+      "science"
+    ],
+    "number": 1005
+  },
+  {
+    "channel_id": "UCMOqf8ab-42UUQIdVoKwjlQ",
+    "handle": "@practicalengineeringchannel",
+    "title": "Practical Engineering",
+    "avatar_url": "https://yt3.ggpht.com/ytc/AIdro_m1Y4p9FzWjJBIhIwbVt6Z1qGKa8eWUTzE3kizORZMFKf4=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UUMOqf8ab-42UUQIdVoKwjlQ",
+    "primary_genre": "science",
+    "genres": [
+      "science",
+      "makers"
+    ],
+    "number": 106
+  },
+  {
+    "channel_id": "UCVYamHliCI9rw1tHR1xbkfw",
+    "handle": "@dave2d",
+    "title": "Dave2D",
+    "avatar_url": "https://yt3.ggpht.com/ytc/AIdro_lltZkOAE5XVIlI8U5QVXmdASgYyJiJps-LkO-uQnTwLMQ=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UUVYamHliCI9rw1tHR1xbkfw",
+    "primary_genre": "tech",
+    "genres": [
+      "tech"
+    ],
+    "number": 206
+  },
+  {
+    "channel_id": "UCsvn_Po0SmunchJYOWpOxMg",
+    "handle": "@videogamedunkey",
+    "title": "videogamedunkey",
+    "avatar_url": "https://yt3.ggpht.com/41hm8RIIr1HbZIg7A_M9CvtHvJdRXtEEwz4JdaxWYjuwDntO0Tyag4Qe104nIxaSnnybsUdnOQ=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UUsvn_Po0SmunchJYOWpOxMg",
+    "primary_genre": "gaming",
+    "genres": [
+      "gaming",
+      "comedy"
+    ],
+    "number": 306
+  },
+  {
+    "channel_id": "UCSuT9FSddzI6W5Bij9XwtmA",
+    "handle": "@internetshaquille",
+    "title": "Internet Shaquille",
+    "avatar_url": "https://yt3.ggpht.com/ytc/AIdro_n5Qtl_FrPpn5-BCyiXmdnsy3Jvo2TQPXyvDNkC79gkD5o=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UUSuT9FSddzI6W5Bij9XwtmA",
+    "primary_genre": "food",
+    "genres": [
+      "food",
+      "comedy"
+    ],
+    "number": 506
+  },
+  {
+    "channel_id": "UCSnqXeK94-iNmwqGO__eJ5g",
+    "handle": "@campingwithsteve",
+    "title": "Steve Wallis",
+    "avatar_url": "https://yt3.ggpht.com/ytc/AIdro_lxDevINPpiqaJJ0LnB4Ih1NXx-7tPu5KA0919KmPbXk4E=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UUSnqXeK94-iNmwqGO__eJ5g",
+    "primary_genre": "outdoors",
+    "genres": [
+      "outdoors"
+    ],
+    "number": 606
+  },
+  {
+    "channel_id": "UCp68_FLety0O-n9QU6phsgw",
+    "handle": "@colinfurze",
+    "title": "colinfurze",
+    "avatar_url": "https://yt3.ggpht.com/ytc/AIdro_nx0_jjIdix_fYOdMrts1Qk3GsxLzurlxZecRi93qEw-js=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UUp68_FLety0O-n9QU6phsgw",
+    "primary_genre": "makers",
+    "genres": [
+      "makers",
+      "comedy"
+    ],
+    "number": 706
+  },
+  {
+    "channel_id": "UCRcgy6GzDeccI7dkbbBna3Q",
+    "handle": "@lemmino",
+    "title": "LEMMiNO",
+    "avatar_url": "https://yt3.ggpht.com/ytc/AIdro_n9UULHnAEc-yMg6URdgtNDvUqeu-SXR3WMV2ObydPnLg=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UURcgy6GzDeccI7dkbbBna3Q",
+    "primary_genre": "history",
+    "genres": [
+      "history"
+    ],
+    "number": 806
+  },
+  {
+    "channel_id": "UClqhvGmHcvWL9w3R48t9QXQ",
+    "handle": "@engineeringexplained",
+    "title": "Engineering Explained",
+    "avatar_url": "https://yt3.ggpht.com/ytc/AIdro_mFX9zV-Eb4C0r8is3Gu7UpwPFm1vH1bbQT72Rv-rme7Po=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UUlqhvGmHcvWL9w3R48t9QXQ",
+    "primary_genre": "autos",
+    "genres": [
+      "autos",
+      "science"
+    ],
+    "number": 906
+  },
+  {
+    "channel_id": "UCSpFnDQr88xCZ80N-X7t0nQ",
+    "handle": "@corridorcrew",
+    "title": "Corridor Crew",
+    "avatar_url": "https://yt3.ggpht.com/z0myIPI-E3Dd-4pQmTD-rsJ7GfiyQsu3z4G6BQsKjdBqn8lk_Wq887bW1NVuJDGFGJsQcCJE8-I=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UUSpFnDQr88xCZ80N-X7t0nQ",
+    "primary_genre": "art-music",
+    "genres": [
+      "art-music",
+      "tech",
+      "comedy"
+    ],
+    "number": 1006
+  },
+  {
+    "channel_id": "UCR1IuLEqb6UEA_zQ81kwXfg",
+    "handle": "@realengineering",
+    "title": "Real Engineering",
+    "avatar_url": "https://yt3.ggpht.com/ytc/AIdro_mzOoa3L9W_0hApabWg66Ryujuw7FGmLt23dOpIoO5mVNaC=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UUR1IuLEqb6UEA_zQ81kwXfg",
+    "primary_genre": "science",
+    "genres": [
+      "science",
+      "autos"
+    ],
+    "number": 107
+  },
+  {
+    "channel_id": "UCsBjURrPoezykLs9EqgamOA",
+    "handle": "@fireship",
+    "title": "Fireship",
+    "avatar_url": "https://yt3.ggpht.com/3fPNbkf_xPyCleq77ZhcxyeorY97NtMHVNUbaAON_RBDH9ydL4hJkjxC8x_4mpuopkB8oI7Ct6Y=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UUsBjURrPoezykLs9EqgamOA",
+    "primary_genre": "tech",
+    "genres": [
+      "tech"
+    ],
+    "number": 207
+  },
+  {
+    "channel_id": "UCE1jXbVAGJQEORz9nZqb5bQ",
+    "handle": "@xboxahoy",
+    "title": "Ahoy",
+    "avatar_url": "https://yt3.ggpht.com/ytc/AIdro_maYUPha53IyEolJCeMJODOWw3ViSSSSPxVrLXHbER-8vE=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UUE1jXbVAGJQEORz9nZqb5bQ",
+    "primary_genre": "gaming",
+    "genres": [
+      "gaming",
+      "history"
+    ],
+    "number": 307
+  },
+  {
+    "channel_id": "UCXGR70CkW_pXb8n52LzCCRw",
+    "handle": "@mythicalkitchen",
+    "title": "Mythical Kitchen",
+    "avatar_url": "https://yt3.ggpht.com/dTN-0YtuSWCJJCPlgevAde-Laa0f68Z3DJ-wGVFn8598NG0mX4vlh8p0u2jxzmfCsH5q5QbYnw=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UUXGR70CkW_pXb8n52LzCCRw",
+    "primary_genre": "food",
+    "genres": [
+      "food",
+      "comedy"
+    ],
+    "number": 507
+  },
+  {
+    "channel_id": "UC4ijq8Cg-8zQKx8OH12dUSw",
+    "handle": "@karaandnate",
+    "title": "Kara and Nate",
+    "avatar_url": "https://yt3.ggpht.com/ytc/AIdro_mpCv-nGurUMcHMNljVnKPO6g7bF79U6Bn1N9klH5Uq6ZY=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UU4ijq8Cg-8zQKx8OH12dUSw",
+    "primary_genre": "outdoors",
+    "genres": [
+      "outdoors"
+    ],
+    "number": 607
+  },
+  {
+    "channel_id": "UC3KEoMzNz8eYnwBC34RaKCQ",
+    "handle": "@simonegiertz",
+    "title": "Simone Giertz",
+    "avatar_url": "https://yt3.ggpht.com/ytc/AIdro_llfi-8d2Zve1U9FXZPXZsKNB9_65U5gHwKRwAoHLOUDg=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UU3KEoMzNz8eYnwBC34RaKCQ",
+    "primary_genre": "makers",
+    "genres": [
+      "makers",
+      "comedy"
+    ],
+    "number": 707
+  },
+  {
+    "channel_id": "UCBa659QWEk1AI4Tg--mrJ2A",
+    "handle": "@tomscottgo",
+    "title": "Tom Scott",
+    "avatar_url": "https://yt3.ggpht.com/WxHs0Jf1Jp_4ZU84wxnRL0owNHkzaLUEiD-GIfgCrVjZ0JhgriPTdPfGrkf-U7zwIs5zQl9ccg=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UUBa659QWEk1AI4Tg--mrJ2A",
+    "primary_genre": "history",
+    "genres": [
+      "history",
+      "science"
+    ],
+    "number": 807
+  },
+  {
+    "channel_id": "UCwdVOry0oNF9WIe_3uCfz9Q",
+    "handle": "@mattsoffroadrecovery",
+    "title": "Matt's Off Road Recovery",
+    "avatar_url": "https://yt3.ggpht.com/hjBAHGX9Gq8O9LGUe0K3h3XeXE90PDCvrG2eyTMMEJ7G0USUPnZdjon-UbRW6N-fVvNAQwSyVvo=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UUwdVOry0oNF9WIe_3uCfz9Q",
+    "primary_genre": "autos",
+    "genres": [
+      "autos",
+      "outdoors"
+    ],
+    "number": 907
+  },
+  {
+    "channel_id": "UCjFqcJQXGZ6T6sxyFB-5i6A",
+    "handle": "@everyframeapainting",
+    "title": "Every Frame a Painting",
+    "avatar_url": "https://yt3.ggpht.com/CkezKz6blGwjqHcs6xy_GtG_LfMEsgOjSSzBu3el_kL_8FYgNALuQSt3-LRwJ__dV8nXEhCn=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UUjFqcJQXGZ6T6sxyFB-5i6A",
+    "primary_genre": "art-music",
+    "genres": [
+      "art-music",
+      "history"
+    ],
+    "number": 1007
+  },
+  {
+    "channel_id": "UCFhXFikryT4aFcLkLw2LBLA",
+    "handle": "@nilered",
+    "title": "NileRed",
+    "avatar_url": "https://yt3.ggpht.com/Dv2Ma7-KpJt-SXQXv7fIEA7qkRNGEDvGPH0e33nEkgy35fI0fz48EAd-U7x3C2rPl4K-TX11=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UUFhXFikryT4aFcLkLw2LBLA",
+    "primary_genre": "science",
+    "genres": [
+      "science"
+    ],
+    "number": 108
+  },
+  {
+    "channel_id": "UCLx053rWZxCiYWsBETgdKrQ",
+    "handle": "@lgr",
+    "title": "LGR",
+    "avatar_url": "https://yt3.ggpht.com/ytc/AIdro_ly-nFGTUa0nAu_QX2eIVN_UMRxG2cZOwLKUIU1kXk17eI=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UULx053rWZxCiYWsBETgdKrQ",
+    "primary_genre": "tech",
+    "genres": [
+      "tech",
+      "gaming",
+      "history"
+    ],
+    "number": 208
+  },
+  {
+    "channel_id": "UC0fDG3byEcMtbOqPMymDNbw",
+    "handle": "@noclipdocs",
+    "title": "/noclip",
+    "avatar_url": "https://yt3.ggpht.com/093arh9Jg1MqfdvcqcrDcUQm9QMdXnzWEJ-dpT_YUn5QU_8AQYbBIL37TvUHQDUaG1XErynq3w=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UU0fDG3byEcMtbOqPMymDNbw",
+    "primary_genre": "gaming",
+    "genres": [
+      "gaming",
+      "history"
+    ],
+    "number": 308
+  },
+  {
+    "channel_id": "UCh9IfI45mmk59eDvSWtuuhQ",
+    "handle": "@ryangeorge",
+    "title": "Ryan George",
+    "avatar_url": "https://yt3.ggpht.com/ytc/AIdro_mmoqlc1Pxy0umi6vZRMBJJlA2vwoDnNcYbF1El_GULvGc=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UUh9IfI45mmk59eDvSWtuuhQ",
+    "primary_genre": "comedy",
+    "genres": [
+      "comedy"
+    ],
+    "number": 408
+  },
+  {
+    "channel_id": "UCMb0O2CdPBNi-QqPk5T3gsQ",
+    "handle": "@jameshoffmann",
+    "title": "James Hoffmann",
+    "avatar_url": "https://yt3.ggpht.com/2k3-P8cX-0sawteUmQSzaQb7pLaCOKcNtEYDEXy1y8Y5wv97Ecgzhgg50b6NYCwxm677h9bT=s800-c-k-c0x00ffffff-no-rj",
+    "uploads_playlist_id": "UUMb0O2CdPBNi-QqPk5T3gsQ",
+    "primary_genre": "food",
+    "genres": [
+      "food",
+      "science"
+    ],
+    "number": 508
+  }
+]

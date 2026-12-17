@@ -14,10 +14,12 @@ export const DEFAULT_PLAYER_HOST = 'https://www.youtube.com';
 
 const DEFAULT_AUTOPLAY_TIMEOUT_MS = 1_500;
 const DEFAULT_POLL_INTERVAL_MS = 1_000;
-const DEFAULT_HIDDEN_PAUSE_MS = 30 * 60 * 1_000;
+/** MVP.md v1.4 §7.5: pause immediately on hidden tab by default; 30m is an upper bound only. */
+const DEFAULT_HIDDEN_PAUSE_MS = 0;
+const MAX_HIDDEN_PAUSE_MS = 30 * 60 * 1_000;
 const DEFAULT_SCHEDULE_WINDOW_MS = 6 * 60 * 60 * 1_000;
 const DEFAULT_SCHEDULE_LOOKBACK_MS = 60 * 1_000;
-const DEFAULT_MAX_CONSECUTIVE_ERRORS = 5;
+const DEFAULT_MAX_CONSECUTIVE_ERRORS = 3;
 const LIVE_DRIFT_TOLERANCE_SEC = 2;
 
 /** Video-specific YouTube IFrame error codes that warrant skipping to the next slot (MVP.md §7.5). */
@@ -170,7 +172,10 @@ export class CouchWavePlayerEngine implements PlayerEngine {
     this.muted = options.startMuted ?? false;
     this.autoplayTimeoutMs = options.autoplayTimeoutMs ?? DEFAULT_AUTOPLAY_TIMEOUT_MS;
     this.pollIntervalMs = options.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS;
-    this.hiddenPauseMs = options.hiddenPauseMs ?? DEFAULT_HIDDEN_PAUSE_MS;
+    this.hiddenPauseMs = Math.min(
+      Math.max(0, options.hiddenPauseMs ?? DEFAULT_HIDDEN_PAUSE_MS),
+      MAX_HIDDEN_PAUSE_MS,
+    );
     this.requireVisibilityForAutoplay = options.requireVisibilityForAutoplay ?? true;
     this.maxConsecutiveErrors = options.maxConsecutiveErrors ?? DEFAULT_MAX_CONSECUTIVE_ERRORS;
     this.fetchFn = options.fetchFn ?? ((input, init) => fetch(input, init));
@@ -340,6 +345,8 @@ export class CouchWavePlayerEngine implements PlayerEngine {
           this.isPlayerVisible = entry.intersectionRatio > 0.5;
           if (this.isPlayerVisible) {
             this.maybeRejoinOnVisible();
+          } else if (this.requireVisibilityForAutoplay) {
+            this.pauseForHidden();
           }
         },
         { threshold: [0, 0.5, 0.51, 1] },
@@ -685,7 +692,7 @@ export class CouchWavePlayerEngine implements PlayerEngine {
         this.emit({
           status: 'error',
           errorCode,
-          errorMessage: 'Multiple videos on this channel are currently unavailable.',
+          errorMessage: "Can't play this channel right now.",
         });
         return;
       }
