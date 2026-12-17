@@ -9,7 +9,7 @@
 | **Product owner** | Derek (final say on scope, naming, and all production deploys) |
 | **Project manager agent** | Claude Code |
 | **Hosting** | Cloudflare Workers (static assets + API + cron), deployed by Derek |
-| **Doc status** | v1.5 — 2026-12-17. This file is the source of truth. Changes go through the PM (Claude Code) and are logged in §17. |
+| **Doc status** | v1.6 — 2026-12-17. This file is the source of truth. Changes go through the PM (Claude Code) and are logged in §17. |
 
 ---
 
@@ -67,6 +67,7 @@ User accounts and cross-device sync · user-created channels · current livestre
 | D11 | **Launch lineup = 75 channels**: the 24 in Appendix A + about 51 curated by Gemini. **Derek approves the full list before anything is seeded** (TT-G2 gate). |
 | D12 | **Audience: general / family-friendly adults and teens, never child-directed.** Exclude channels that are child-focused (made for young kids, toy/unboxing-for-kids, nursery, kids' learning) **and channels whose creators or regular on-screen stars are minors** (kid-led channels, family vlogs built around children). Video game channels suitable for all ages are fine. See §5.5. |
 | D13 | **Mix channels (v1.5).** One derived "Mix" channel per genre (number = genre block, e.g. 100), shared schedule drawn fairly from all live creators in that genre. No Everything mix at MVP. See §6.4. |
+| D14 | **Viewer shortcuts (v1.6):** Surprise Me, Last channel, and Sleep timer are client-only, live in the Now Bar (never on or over the player), and write nothing server-side. **Pinned for later by Derek:** an "Everything" Mix and a "Fresh" mix (videos from the last 7 days), and PWA install. Not wanted now: length-based mixes (Quick Bites / Long Haul), "Suggest a channel". |
 
 ---
 
@@ -303,6 +304,9 @@ A **Mix** is a derived channel per genre: "Science Mix", "Tech Mix", and so on. 
 | Guide | `G` | Guide button | `Menu`/`G`, or ← from Watch |
 | Back to Live / Start Over | `L` / `R` | Buttons | Focusable buttons |
 | Favorite | `F` | ★ | ★ |
+| Surprise Me (random live channel, may be a Mix; never the current one) | `S` | Button in the Now Bar | Focusable button |
+| Last channel (flip back to the previously watched channel) | `B` or `Backspace` | Button in the Now Bar | `Last` key / button |
+| Sleep timer (Off, 15, 30, 60, 120 min; pauses playback at expiry, rejoin live on resume) | `Z` cycles | Menu in the Now Bar | Focusable menu |
 | Fullscreen / mute | `Enter`+`Alt` or `T` / `M` | — / — | — |
 | Help overlay (on our UI, not the player) | `?` | — | — |
 
@@ -790,6 +794,8 @@ Statuses are tracked in `docs/TASKS.md`. Each task gets a branch, and DONE means
 
 ## 16. Post-MVP backlog (don't build now)
 
+**Pinned by Derek (do next after launch):** (a) "Everything" Mix across all genres and a "Fresh" mix (published in the last 7 days) built on the §6.4 mix machinery; (b) PWA install (icon, manifest, add to home screen). **Declined for now:** Quick Bites / Long Haul mixes; "Suggest a channel" form.
+
 "Remind me" for upcoming programs · optional accounts with sync · shareable "watch party" links (same shared schedule) · Chromecast · PWA install + Android TV wrapper · per-channel "marathon" playlists · seasonal/themed pop-up channels · analytics (Cloudflare Web Analytics, cookieless) · user channel requests · current livestream channels · multi-region lineups.
 
 ---
@@ -799,6 +805,7 @@ Statuses are tracked in `docs/TASKS.md`. Each task gets a branch, and DONE means
 | Date | Version | Change | By |
 |---|---|---|---|
 | 2026-12-17 | 1.0 | Initial MVP spec | Derek + Claude |
+| 2026-12-17 | 1.6 | Added viewer shortcuts (D14, §7.4): Surprise Me, Last channel, Sleep timer. Backlog pins recorded in §16. | Derek + PM |
 | 2026-12-17 | 1.5 | Added genre Mix channels (D13, §6.4): derived per-genre channels with a fair, shared schedule across creators; contract gains `Channel.kind` and `Slot.creator`. | Derek + PM |
 | 2026-12-17 | 1.4 | Adopted TT-G6 early flags: RMF visibility rule and Error 153 handling in §7.5; player host `www.youtube.com`; free/ad-free guardrail for "independent value" review; creator-removal contact on `/about`. | PM |
 | 2026-12-17 | 1.3 | Launch lineup set to 75 channels with Derek's approval gate (D11); child-focused / minor-creator exclusion policy (D12). | Derek + Claude |
