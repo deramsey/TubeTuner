@@ -1,0 +1,13 @@
+/MVP.md @deramsey
+/shared/ @deramsey
+/docs/TASKS.md @deramsey
+/docs/DECISIONS.md @deramsey
+/tests/e2e/ @deramsey
+
+/worker/ @deramsey
+/migrations/ @deramsey
+/wrangler.jsonc @deramsey
+
+/src/ @deramsey
+/public/ @deramsey
+/.github/ @deramsey
