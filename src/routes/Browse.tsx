@@ -38,6 +38,14 @@ export default function Browse() {
     return <section className="empty-state"><h1>No channels to browse</h1><p>Channels will appear as they finish ingesting.</p></section>;
   }
 
+  const shelves = [
+    { id: 'mixes', title: 'Mixes', color: '', channels: lineup.channels.filter((channel) => channel.kind === 'mix') },
+    ...lineup.genres.map((genre) => ({
+      id: genre.slug, title: genre.name, color: genre.color,
+      channels: lineup.channels.filter((channel) => channel.kind !== 'mix' && channel.primaryGenre === genre.slug),
+    })),
+  ];
+
   return (
     <section className="browse-page">
       <header className="page-heading">
@@ -46,22 +54,22 @@ export default function Browse() {
       </header>
       {serverTime.error && !fixtureMode && <div className="route-error" role="alert"><p>{serverTime.error.message}</p><Button onClick={serverTime.retry}>Retry time sync</Button></div>}
       {nowResult.error && !fixtureMode && <div className="route-error" role="alert"><p>{nowResult.error.message}</p><Button onClick={nowResult.refresh}>Retry schedule</Button></div>}
-      {lineup.genres.map((genre) => {
-        const channels = lineup.channels.filter((channel) => channel.primaryGenre === genre.slug);
+      {shelves.map(({ id, title, color, channels }) => {
         if (!channels.length) return null;
         return (
-          <section className="browse-shelf" key={genre.slug} aria-labelledby={`genre-${genre.slug}`}>
-            <header><span className="genre-dot" style={{ backgroundColor: genre.color }} /><h2 id={`genre-${genre.slug}`}>{genre.name}</h2><span>{channels.length} channels</span></header>
+          <section className="browse-shelf" key={id} aria-labelledby={`shelf-${id}`}>
+            <header><span className="genre-dot" style={{ backgroundColor: color || '#7c5cff' }} /><h2 id={`shelf-${id}`}>{title}</h2><span>{channels.length} channels</span></header>
             <div className="browse-cards">
               {channels.map((channel) => {
                 const nowNext = nowByNumber.get(channel.number);
+                const genre = lineup.genres.find((item) => item.slug === channel.primaryGenre);
                 return (
                   <Card className="browse-card" key={channel.id}>
                     <Link className="browse-card__tune" to={{ pathname: `/c/${channel.number}`, search: location.search }}>
                       <div className="browse-card__image">
-                        {nowNext?.now.thumbnailUrl
+                        {channel.kind !== 'mix' && nowNext?.now.thumbnailUrl
                           ? <img src={nowNext.now.thumbnailUrl} alt="" width="480" height="270" loading="lazy" />
-                          : <ChannelBadge number={channel.number} title={channel.title} accent={genre.color} avatarUrl={channel.avatarUrl} />}
+                          : <ChannelBadge number={channel.number} title={channel.title} accent={genre?.color ?? '#7c5cff'} avatarUrl={channel.avatarUrl} mix={channel.kind === 'mix'} genreIcon={genre?.icon} />}
                         {nowNext && <span className="live-pill">LIVE</span>}
                       </div>
                       <div className="browse-card__body">
@@ -74,10 +82,10 @@ export default function Browse() {
                         <small>{nowNext ? `Up next: ${nowNext.next.title}` : channel.primaryGenre}</small>
                       </div>
                     </Link>
-                    <a className="browse-card__youtube" href={channel.youtubeUrl} target="_blank" rel="noopener noreferrer">
+                    {channel.kind !== 'mix' && channel.youtubeUrl && <a className="browse-card__youtube" href={channel.youtubeUrl} target="_blank" rel="noopener noreferrer">
                       <img className="youtube-icon" src="/youtube-icon-16-white.svg" alt="" aria-hidden="true" />
                       <span>Open channel on YouTube ↗</span>
-                    </a>
+                    </a>}
                   </Card>
                 );
               })}

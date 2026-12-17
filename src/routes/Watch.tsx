@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
-import type { Lineup, Slot } from '../../shared/contract';
+import type { Lineup, Slot, SlotCreator } from '../../shared/contract';
 import { Button, ChannelBadge, Chip, IconButton, ProgressBar, Toast } from '../components';
 import { fixtureGenres, fixtureLineup, fixtureSlot, isFixtureMode } from '../lib/fixtures';
 import { useApiResource } from '../lib/api';
@@ -30,12 +30,13 @@ export default function Watch() {
   const [fixtureStartOver, setFixtureStartOver] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
   const [barVisible, setBarVisible] = useState(true);
-  const [playback, setPlayback] = useState<PlaybackState | null>(null);
+  const [playback, setPlayback] = useState<(PlaybackState & { creator?: SlotCreator }) | null>(null);
   const [playerError, setPlayerError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [fixtureMuted, setFixtureMuted] = useState(() => readLocal('settings', { startMuted: false }).startMuted);
   const lineupResult = useApiResource<Lineup>('/api/lineup', !fixtureMode);
   const lineup = fixtureMode ? fixtureLineup : lineupResult.data;
+  const channelList = [...(lineup?.channels ?? [])].sort((a, b) => a.number - b.number);
   const playerReady = fixtureMode || Boolean(lineup?.channels.length);
 
   const routeNumber = params.number ? Number(params.number) : NaN;
@@ -58,6 +59,7 @@ export default function Watch() {
           thumbnailUrl: '',
           start: playback.slotStart,
           end: playback.slotEnd,
+          creator: playback.channelNumber === selectedNumber ? playback.creator : undefined,
         }
       : null;
   const progress = fixtureMode && fixtureNow
@@ -94,10 +96,10 @@ export default function Watch() {
   };
 
   const surf = (delta: number) => {
-    if (!lineup?.channels.length) return;
-    const current = lineup.channels.findIndex((item) => item.number === selectedNumber);
+    if (!channelList.length) return;
+    const current = channelList.findIndex((item) => item.number === selectedNumber);
     const index = Math.max(0, current);
-    tune(lineup.channels[(index + delta + lineup.channels.length) % lineup.channels.length]!.number);
+    tune(channelList[(index + delta + channelList.length) % channelList.length]!.number);
   };
 
   const toggleFavorite = () => {
@@ -191,11 +193,14 @@ export default function Watch() {
     wakeBar();
     return () => {
       if (idleTimer.current) window.clearTimeout(idleTimer.current);
-      if (digitTimer.current) window.clearTimeout(digitTimer.current);
     };
     // wakeBar intentionally resets only when channel selection changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedNumber]);
+
+  useEffect(() => () => {
+    if (digitTimer.current) window.clearTimeout(digitTimer.current);
+  }, []);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -203,7 +208,7 @@ export default function Watch() {
       if (event.key === 'Escape' && guideOpen) { setGuideOpen(false); return; }
       wakeBar();
       if (/^[0-9]$/.test(event.key)) {
-        const nextEntry = `${digitEntry}${event.key}`.slice(-3);
+        const nextEntry = `${digitEntry}${event.key}`.slice(-4);
         setDigitEntry(nextEntry);
         if (digitTimer.current) window.clearTimeout(digitTimer.current);
         digitTimer.current = window.setTimeout(() => {
@@ -300,13 +305,14 @@ export default function Watch() {
             }}
           >
             {activeChannel && genre && (
-              <ChannelBadge number={activeChannel.number} title={activeChannel.title} accent={genre.color} avatarUrl={activeChannel.avatarUrl} />
+              <ChannelBadge number={activeChannel.number} title={activeChannel.title} accent={genre.color} avatarUrl={activeChannel.avatarUrl} mix={activeChannel.kind === 'mix'} genreIcon={genre.icon} />
             )}
             <div className="now-bar__info">
               {digitEntry && <div className="channel-entry" role="status" aria-live="polite">{digitEntry.padEnd(3, '–')}</div>}
               <div className="now-bar__title">
                 <strong>{activeChannel?.title}</strong>
                 <span>{activeSlot?.title ?? (playback?.status === 'loading' ? 'Tuning in…' : 'Ready to tune')}</span>
+                {activeSlot?.creator && <span>From {activeSlot.creator.title}</span>}
               </div>
               <ProgressBar value={progress} label="Program progress" />
               <div className="now-bar__next">
@@ -360,9 +366,9 @@ export default function Watch() {
             <Button variant="ghost" size="sm" onClick={() => navigate(`/guide${location.search}`)}>Full guide</Button>
             <IconButton label="Close guide" onClick={() => setGuideOpen(false)}>×</IconButton>
           </div>
-          {lineup.channels.map((item) => (
+          {channelList.map((item) => (
             <button className={`mini-guide__channel ${item.number === activeChannel?.number ? 'is-active' : ''}`} key={item.id} onClick={() => tune(item.number)}>
-              <ChannelBadge number={item.number} title={item.title} accent={lineup.genres.find((itemGenre) => itemGenre.slug === item.primaryGenre)?.color ?? '#7c5cff'} avatarUrl={item.avatarUrl} />
+              <ChannelBadge number={item.number} title={item.title} accent={lineup.genres.find((itemGenre) => itemGenre.slug === item.primaryGenre)?.color ?? '#7c5cff'} avatarUrl={item.avatarUrl} mix={item.kind === 'mix'} genreIcon={lineup.genres.find((itemGenre) => itemGenre.slug === item.primaryGenre)?.icon} />
               <span><strong>{item.title}</strong><small>{item.primaryGenre}</small></span>
             </button>
           ))}

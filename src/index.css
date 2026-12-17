@@ -64,6 +64,8 @@ img { display: block; max-width: 100%; }
 .cw-channel-badge { --channel-accent: #7c5cff; position: relative; width: 64px; height: 64px; display: grid; place-items: center; }
 .cw-channel-badge img, .cw-channel-badge__fallback { width: 56px; height: 56px; border-radius: 50%; border: 2px solid var(--channel-accent); object-fit: cover; }
 .cw-channel-badge__fallback { display: grid; place-items: center; background: var(--color-elevated); font-family: var(--font-display); }
+.cw-channel-badge__genre { color: var(--channel-accent); }
+.cw-channel-badge__genre svg { width: 30px; height: 30px; }
 .cw-channel-badge__number { position: absolute; right: -2px; bottom: 0; min-width: 30px; height: 22px; display: grid; place-items: center; border-radius: 6px; background: var(--color-base); border: 1px solid var(--channel-accent); font: 600 12px var(--font-mono); }
 .cw-sheet { position: relative; z-index: auto; width: min(420px, 100%); max-height: min(480px, 60dvh); overflow: auto; margin: 16px auto; border: 1px solid var(--color-line); border-radius: var(--radius-card); background: rgb(18 22 33 / 96%); box-shadow: var(--shadow-soft); }
 .cw-sheet__header { height: 64px; display: flex; align-items: center; justify-content: space-between; padding: 10px 12px 10px 20px; border-bottom: 1px solid var(--color-line); }
@@ -152,6 +154,7 @@ body.tv-mode .cw-button, body.tv-mode .cw-icon-button, body.tv-mode .cw-chip { m
 .guide-channel-cell span { min-width: 0; display: grid; }
 .guide-channel-cell strong, .guide-channel-cell small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .guide-channel-cell small { color: var(--color-muted); }
+.mix-pill { display: inline-block; margin-right: 4px; border: 1px solid currentColor; border-radius: 4px; padding: 1px 3px; color: var(--color-text); font: 700 9px var(--font-mono); }
 .guide-slot { min-width: 0; display: grid; align-content: center; gap: 4px; border: 0; border-right: 1px solid var(--color-line); border-bottom: 1px solid var(--color-line); padding: 8px 12px; background: var(--color-base); color: var(--color-text); text-align: left; cursor: pointer; }
 .guide-slot strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .guide-slot small { color: var(--color-muted); }
@@ -216,6 +219,10 @@ body.tv-mode .cw-button, body.tv-mode .cw-icon-button, body.tv-mode .cw-chip { m
 .channel-hero__info h1 { margin: 4px 0 10px; font: 700 clamp(28px, 4vw, 42px) var(--font-display); }
 .channel-genres { display: flex; flex-wrap: wrap; gap: 8px; }
 .channel-hero__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.mix-creators { margin-top: 32px; }
+.mix-creators h2 { font: 600 22px var(--font-display); }
+.mix-creators ul { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; padding: 0; }
+.mix-creators a { display: inline-flex; min-height: 44px; align-items: center; border: 1px solid var(--color-line); border-radius: 10px; padding: 0 14px; background: var(--color-surface); }
 .schedule-section { margin-top: 36px; }
 .schedule-section .section-heading { margin-bottom: 16px; }
 .schedule-section h2 { font-size: 28px; }
