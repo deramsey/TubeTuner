@@ -1,4 +1,4 @@
-import type { Channel, Genre, Lineup, NowNext, Slot } from '../../shared/contract';
+import type { Channel, Genre, GuideRow, Lineup, NowNext, Slot } from '../../shared/contract';
 
 export const fixtureGenres: Genre[] = [
   { slug: 'science', name: 'Science & Nature', color: '#22D3EE', icon: 'atom', numberBlock: 100 },
@@ -18,6 +18,16 @@ export const fixtureChannels: Channel[] = [
   { id: 'UC2X3WvN5gQ1m4dK3v6pJmZA', number: 501, title: 'Bon Appetit', handle: '@bonappetit', avatarUrl: 'https://i.ytimg.com/vi/example/hqdefault.jpg', primaryGenre: 'food', genres: ['food'], youtubeUrl: 'https://www.youtube.com/@bonappetit' },
 ];
 
+export const fixtureGuideChannels: Channel[] = Array.from({ length: 250 }, (_, index) => {
+  const source = fixtureChannels[index % fixtureChannels.length]!;
+  if (index < fixtureChannels.length) return source;
+  return {
+    ...source,
+    id: `${source.id}-${index}`,
+    number: source.number + ((index - fixtureChannels.length + 1) * 10),
+  };
+});
+
 export const fixtureLineup: Lineup = {
   genres: fixtureGenres,
   channels: fixtureChannels,
@@ -27,13 +37,28 @@ export const fixtureLineup: Lineup = {
 export function fixtureSlot(channel: Channel, index = 0): Slot {
   const now = Date.now();
   const duration = 15 * 60 * 1000;
+  const start = Math.floor(now / duration) * duration + index * duration;
   return {
     videoId: `fixture-${channel.number}-${index}`,
-    title: index === 0 ? `Tonight in ${channel.title}` : `Up next on ${channel.title}`,
+    title: index === 0 ? `Now on ${channel.title}` : index === 1 ? `Up next on ${channel.title}` : `Program ${index + 1} · ${channel.title}`,
     thumbnailUrl: channel.avatarUrl,
-    start: now - duration / 3,
-    end: now + (duration * 2) / 3,
+    start,
+    end: start + duration,
   };
+}
+
+export function fixtureGuideRows(channels: Channel[], from: number, to: number): GuideRow[] {
+  return channels.map((channel) => {
+    const first = fixtureSlot(channel);
+    const firstIndex = Math.floor((from - first.start) / (first.end - first.start));
+    const slots: Slot[] = [];
+    for (let index = firstIndex; ; index += 1) {
+      const slot = fixtureSlot(channel, index);
+      if (slot.start >= to) break;
+      if (slot.end > from) slots.push(slot);
+    }
+    return { channelNumber: channel.number, slots };
+  });
 }
 
 export const fixtureNowNext: NowNext[] = fixtureChannels.map((channel) => ({
