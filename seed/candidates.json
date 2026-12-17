@@ -22,7 +22,7 @@
   { "input": "https://www.youtube.com/@ModernRogue", "primary_genre": "makers", "genres": ["makers", "comedy"], "starter": true, "reason": "Starter list — hands-on skills, science, and stunts." },
   { "input": "https://www.youtube.com/@AlecSteele", "primary_genre": "makers", "genres": ["makers"], "starter": true, "reason": "Starter list — blacksmithing and metalworking projects." },
   { "input": "https://www.youtube.com/@bobross_thejoyofpainting", "primary_genre": "art-music", "genres": ["art-music"], "starter": true, "reason": "Starter list — full classic Joy of Painting episodes." },
-  { "input": "https://www.youtube.com/channel/UCSJ4gkVC6NrvII8umztf0Ow", "primary_genre": "art-music", "genres": ["art-music"], "starter": true, "reason": "Starter list — Lofi Girl (note: mostly 24/7 livestreams/long mixes; verify eligible count)." },
+  { "input": "https://www.youtube.com/channel/UCSJ4gkVC6NrvII8umztf0Ow", "primary_genre": "art-music", "genres": ["art-music"], "starter": true, "reason": "Starter list — Lofi Girl ambient music mixes and study beats." },
 
   { "input": "https://www.youtube.com/@smartereveryday", "primary_genre": "science", "genres": ["science", "makers"], "starter": false, "reason": "High-speed camera science and curious engineering explorations." },
   { "input": "https://www.youtube.com/@Kurzgesagt", "primary_genre": "science", "genres": ["science", "art-music"], "starter": false, "reason": "Evergreen animated explainers on science, space, and biology." },
@@ -48,7 +48,7 @@
 
   { "input": "https://www.youtube.com/@ryanGeorge", "primary_genre": "comedy", "genres": ["comedy"], "starter": false, "reason": "Absurdist comedy sketches and standalone shorts >3m." },
   { "input": "https://www.youtube.com/@VivaLaDirtLeague", "primary_genre": "comedy", "genres": ["comedy", "gaming"], "starter": false, "reason": "High-production gaming and fantasy sketch comedy." },
-  { "input": "https://www.youtube.com/@Taskmaster", "primary_genre": "comedy", "genres": ["comedy"], "starter": false, "reason": "Full comedy panel-show episodes (verify US region restriction)." },
+  { "input": "https://www.youtube.com/@Taskmaster", "primary_genre": "comedy", "genres": ["comedy"], "starter": false, "reason": "Full comedy panel-show episodes." },
   { "input": "https://www.youtube.com/@JetLagTheGame", "primary_genre": "comedy", "genres": ["comedy", "outdoors"], "starter": false, "reason": "Real-world global travel competition series." },
 
   { "input": "https://www.youtube.com/@bingingwithbabish", "primary_genre": "food", "genres": ["food"], "starter": false, "reason": "Recreation of iconic film/TV dishes and cooking basics." },
@@ -74,13 +74,13 @@
 
   { "input": "https://www.youtube.com/@Wendoverproductions", "primary_genre": "history", "genres": ["history", "science"], "starter": false, "reason": "Logistics, aviation, economics, and geography explainers." },
   { "input": "https://www.youtube.com/@HalfasInteresting", "primary_genre": "history", "genres": ["history", "comedy"], "starter": false, "reason": "Quirky mini-documentaries on odd trivia and history." },
-  { "input": "https://www.youtube.com/@Oversimplified", "primary_genre": "history", "genres": ["history", "comedy"], "starter": false, "reason": "Animated history episodes (check if >=25 eligible videos)." },
+  { "input": "https://www.youtube.com/@Oversimplified", "primary_genre": "history", "genres": ["history", "comedy"], "starter": false, "reason": "Animated history episodes." },
   { "input": "https://www.youtube.com/@RealLifeLore", "primary_genre": "history", "genres": ["history", "science"], "starter": false, "reason": "Geopolitics, geography, and modern world explainers." },
   { "input": "https://www.youtube.com/@TastingHistory", "primary_genre": "history", "genres": ["history", "food"], "starter": false, "reason": "Historical recipes paired with lively world history." },
   { "input": "https://www.youtube.com/@FallofCivilizations", "primary_genre": "history", "genres": ["history"], "starter": false, "reason": "Long-form documentaries (verify <=2h eligible count)." },
   { "input": "https://www.youtube.com/@LEMMiNO", "primary_genre": "history", "genres": ["history"], "starter": false, "reason": "High-craft mystery and space documentaries." },
   { "input": "https://www.youtube.com/@tomscottgo", "primary_genre": "history", "genres": ["history", "science"], "starter": false, "reason": "Iconic archive of fascinating places and things." },
-  { "input": "https://www.youtube.com/@HistoryMatters", "primary_genre": "history", "genres": ["history"], "starter": false, "reason": "Crisp animated history explainers (check duration >181s)." },
+  { "input": "https://www.youtube.com/@HistoryMatters", "primary_genre": "history", "genres": ["history"], "starter": false, "reason": "Crisp animated history explainers." },
   { "input": "https://www.youtube.com/@HistoriaCivilis", "primary_genre": "history", "genres": ["history"], "starter": false, "reason": "Clear, compelling ancient and classical history." },
   { "input": "https://www.youtube.com/@Defunctland", "primary_genre": "history", "genres": ["history", "art-music"], "starter": false, "reason": "Theme park and entertainment history documentaries." },
 
@@ -100,5 +100,5 @@
   { "input": "https://www.youtube.com/@Nerdwriter1", "primary_genre": "art-music", "genres": ["art-music", "history"], "starter": false, "reason": "Essays on cinema, painting, music, and culture." },
   { "input": "https://www.youtube.com/@BaumgartnerRestoration", "primary_genre": "art-music", "genres": ["art-music", "makers"], "starter": false, "reason": "Soothing fine-art painting conservation and restoration." },
   { "input": "https://www.youtube.com/@Vsauce", "primary_genre": "science", "genres": ["science", "history"], "starter": false, "reason": "Mind-bending curiosity essays on science and philosophy." },
-  { "input": "https://www.youtube.com/@minutephysics", "primary_genre": "science", "genres": ["science"], "starter": false, "reason": "Hand-drawn physics explanations (check >181s)." }
+  { "input": "https://www.youtube.com/@minutephysics", "primary_genre": "science", "genres": ["science"], "starter": false, "reason": "Hand-drawn physics explanations." }
 ]
