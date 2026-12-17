@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import type { AdminChannel, Genre } from '../../shared/contract';
 import { Button, Card, ChannelBadge, Chip, ProgressBar } from '../components';
+import { IngestWarning } from '../components/IngestWarning';
 import { ApiRequestError, apiJson, apiRequest, jsonBody } from '../lib/api';
 
 interface ResolvePreview {
@@ -33,6 +34,7 @@ interface IngestData {
   log: IngestLogEntry[];
   quota: { day: string; used: number; limit: number };
   flaggedVideos: FlaggedVideo[];
+  warnings?: string[];
 }
 
 interface ChannelEdit {
@@ -354,6 +356,7 @@ export default function Admin() {
         <div className="section-heading"><div><span className="guide-header__kicker">HEALTH &amp; QUOTA</span><h2 id="ingest-heading">Ingest activity</h2></div></div>
         {ingest && (
           <>
+            <IngestWarning warnings={ingest.warnings} />
             <Card className="quota-card">
               <div className="quota-card__top"><div><span>Daily YouTube API quota</span><strong>{ingest.quota.used.toLocaleString()} / {ingest.quota.limit.toLocaleString()}</strong></div><small>{ingest.quota.day} · Pacific time</small></div>
               <ProgressBar value={ingest.quota.limit ? ingest.quota.used / ingest.quota.limit * 100 : 0} label="Daily API quota used" />
