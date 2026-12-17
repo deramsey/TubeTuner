@@ -4,7 +4,7 @@ import { runScheduledIngest, runScheduledRefresh } from './ingest';
 
 // Regression: the Workers runtime throws "Illegal invocation" when the global fetch is stored on an object
 // and called as a method (`this.fetchFn(...)`). The scheduled entry points must not pass bare `fetch`.
-function strictFetch(this: unknown, ..._args: unknown[]): Promise<Response> {
+function strictFetch(this: unknown): Promise<Response> {
   if (this !== undefined && this !== globalThis) {
     throw new TypeError('Illegal invocation: function called with incorrect `this` reference.');
   }
