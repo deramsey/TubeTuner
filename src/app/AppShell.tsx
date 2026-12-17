@@ -14,6 +14,16 @@ export function AppShell({ children }: { children: ReactNode }) {
         </nav>
       </header>
       <main id="main-content" className="cw-shell-main">{children}</main>
+      <footer className="cw-footer">
+        <span>Powered by YouTube embeds</span>
+        <span>Not affiliated with YouTube</span>
+        <nav aria-label="Legal">
+          <NavLink to="/about">About</NavLink>
+          <NavLink to="/terms">Terms</NavLink>
+          <NavLink to="/privacy">Privacy</NavLink>
+          <a href="https://www.youtube.com/t/terms" target="_blank" rel="noreferrer">YouTube Terms of Service</a>
+        </nav>
+      </footer>
     </div>
   );
 }
