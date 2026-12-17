@@ -70,7 +70,7 @@ Selected: **75** channels (24 starter + 51 curated) · Alternates: **16** · Exc
 | 707 | Curated | Simone Giertz | https://www.youtube.com/@SimoneGiertz | makers, comedy | 31/150 | PASS | Inventive builds, product design, and robotics. |
 | 801 | Curated | Wendover Productions | https://www.youtube.com/@Wendoverproductions | history, science | 100/100 | PASS | Logistics, aviation, economics, and geography explainers. |
 | 802 | Curated | Half as Interesting | https://www.youtube.com/@HalfasInteresting | history, comedy | 100/100 | PASS | Quirky mini-documentaries on odd trivia and history. |
-| 803 | Curated | OverSimplified | https://www.youtube.com/@Oversimplified | history, comedy | 32/33 | PASS | Animated history episodes (check if >=25 eligible videos). |
+| 803 | Curated | OverSimplified | https://www.youtube.com/@Oversimplified | history, comedy | 32/33 | PASS | Animated history episodes. |
 | 804 | Curated | RealLifeLore | https://www.youtube.com/@RealLifeLore | history, science | 77/100 | PASS | Geopolitics, geography, and modern world explainers. |
 | 805 | Curated | Tasting History with Max Miller | https://www.youtube.com/@TastingHistory | history, food | 35/100 | PASS | Historical recipes paired with lively world history. |
 | 806 | Curated | LEMMiNO | https://www.youtube.com/@LEMMiNO | history | 93/100 | PASS | High-craft mystery and space documentaries. |
@@ -83,7 +83,7 @@ Selected: **75** channels (24 starter + 51 curated) · Alternates: **16** · Exc
 | 906 | Curated | Engineering Explained | https://www.youtube.com/@EngineeringExplained | autos, science | 53/100 | PASS | Automotive physics and drivetrain breakdowns. |
 | 907 | Curated | Matt's Off Road Recovery | https://www.youtube.com/@MattsOffRoadRecovery | autos, outdoors | 96/100 | PASS | Utah desert off-road vehicle recoveries and builds. |
 | 1001 | Starter | Bob Ross | https://www.youtube.com/@bobross_thejoyofpainting | art-music | 31/400 | PASS | Starter list — full classic Joy of Painting episodes. |
-| 1002 | Starter | Lofi Girl | https://www.youtube.com/channel/UCSJ4gkVC6NrvII8umztf0Ow | art-music | 28/350 | PASS | Starter list — Lofi Girl (note: mostly 24/7 livestreams/long mixes; verify eligible count). |
+| 1002 | Starter | Lofi Girl | https://www.youtube.com/channel/UCSJ4gkVC6NrvII8umztf0Ow | art-music | 28/350 | PASS | Starter list — Lofi Girl ambient music mixes and study beats. |
 | 1003 | Curated | NPR Music | https://www.youtube.com/@nprmusic | art-music | 60/100 | PASS | Tiny Desk Concerts across every genre (non-VEVO). |
 | 1004 | Curated | KEXP | https://www.youtube.com/@kexp | art-music | 77/100 | PASS | Live in-studio music performances from KEXP. |
 | 1005 | Curated | Adam Neely | https://www.youtube.com/@AdamNeely | art-music, science | 67/100 | PASS | Music theory video essays and Q&As. |
@@ -96,20 +96,20 @@ Selected: **75** channels (24 starter + 51 curated) · Alternates: **16** · Exc
 |---|---|---|---|---|---|
 | No Rolls Barred | https://www.youtube.com/@NoRollsBarred | gaming | 34/100 | PASS | Adult ensemble board game and social deduction shows. |
 | Viva La Dirt League | https://www.youtube.com/@VivaLaDirtLeague | comedy | 32/250 | PASS | High-production gaming and fantasy sketch comedy. |
-| Taskmaster | https://www.youtube.com/@Taskmaster | comedy | 25/100 | PASS | Full comedy panel-show episodes (verify US region restriction). |
+| Taskmaster | https://www.youtube.com/@Taskmaster | comedy | 25/100 | PASS | Full comedy panel-show episodes. |
 | Jet Lag: The Game | https://www.youtube.com/@JetLagTheGame | comedy | 87/100 | PASS | Real-world global travel competition series. |
 | Kraig Adams | https://www.youtube.com/@KraigAdams | outdoors | 31/100 | PASS | Scenic solo hiking films around the world. |
 | GeoWizard | https://www.youtube.com/@GeoWizard | outdoors | 99/100 | PASS | Straight-line missions across countries and geography challenges. |
 | Bourbon Moth Woodworking | https://www.youtube.com/@BourbonMoth | makers | 99/100 | PASS | Warm, funny furniture making and woodworking. |
 | my mechanics | https://www.youtube.com/@mymechanics | makers | 57/58 | PASS | Silent, meticulous vintage tool restorations. |
-| History Matters | https://www.youtube.com/@HistoryMatters | history | 87/100 | PASS | Crisp animated history explainers (check duration >181s). |
+| History Matters | https://www.youtube.com/@HistoryMatters | history | 87/100 | PASS | Crisp animated history explainers. |
 | Historia Civilis | https://www.youtube.com/@HistoriaCivilis | history | 85/89 | PASS | Clear, compelling ancient and classical history. |
 | Defunctland | https://www.youtube.com/@Defunctland | history | 87/100 | PASS | Theme park and entertainment history documentaries. |
 | Hagerty | https://www.youtube.com/@Hagerty | autos | 89/100 | PASS | Classic car stories, Icons, and automotive films. |
 | Nerdwriter1 | https://www.youtube.com/@Nerdwriter1 | art-music | 94/100 | PASS | Essays on cinema, painting, music, and culture. |
 | Baumgartner Restoration | https://www.youtube.com/@BaumgartnerRestoration | art-music | 98/100 | PASS | Soothing fine-art painting conservation and restoration. |
 | Vsauce | https://www.youtube.com/@Vsauce | science | 41/350 | PASS | Mind-bending curiosity essays on science and philosophy. |
-| minutephysics | https://www.youtube.com/@minutephysics | science | 80/100 | PASS | Hand-drawn physics explanations (check >181s). |
+| minutephysics | https://www.youtube.com/@minutephysics | science | 80/100 | PASS | Hand-drawn physics explanations. |
 
 ## Excluded Candidates (Did Not Meet §5.4 or D12)
 
