@@ -69,7 +69,11 @@ export async function selectStaleChannels(
        ORDER BY
          CASE WHEN r.requested_at IS NOT NULL THEN 0 ELSE 1 END ASC,
          r.requested_at ASC,
-         CASE WHEN c.ingest_cursor IS NOT NULL AND COALESCE(c.attempt_count, 0) = 0 THEN 0 ELSE 1 END ASC,
+         CASE
+           WHEN c.status IN ('pending', 'error') THEN 1
+           WHEN c.status = 'live' AND c.ingest_cursor IS NOT NULL THEN 2
+           ELSE 3
+         END ASC,
          COALESCE(c.last_attempt_at, c.last_ingested_at, 0) ASC,
          c.created_at ASC
        LIMIT ?`,

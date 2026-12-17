@@ -548,4 +548,73 @@ describe('worker/ingest (TT-G3)', () => {
     expect(next.channelsProcessed[0]?.channelId).toBe(goodId);
     expect(next.channelsProcessed[0]?.status).toBe('live');
   });
+
+  it('TT-G13: visits all 5 pending channels (one pass each) before deepening a live-with-cursor channel, then incremental', async () => {
+    const { db, raw } = createSqliteD1();
+    const liveCursorId = 'UC0000000000000000000400';
+    const liveDoneId = 'UC0000000000000000000499';
+    const pendingIds = Array.from({ length: 5 }, (_, i) => `UC000000000000000000040${i + 1}`);
+
+    // Seed a live channel with an unfinished backfill cursor (oldest created_at & last_attempt_at)
+    seedChannel(raw, liveCursorId, 400, BASE_NOW - 30 * MS_PER_DAY, null);
+    raw
+      .prepare("UPDATE channels SET status = 'live', eligible_count = 30, ingest_cursor = 'CUR_LIVE', last_attempt_at = ? WHERE id = ?")
+      .run(BASE_NOW - 5 * MS_PER_DAY, liveCursorId);
+
+    // Seed a fully ingested live channel (tier 3)
+    seedChannel(raw, liveDoneId, 499, BASE_NOW - 40 * MS_PER_DAY, BASE_NOW - 10 * MS_PER_DAY);
+    raw.prepare("UPDATE channels SET status = 'live', eligible_count = 50 WHERE id = ?").run(liveDoneId);
+
+    // Seed 5 never-tried pending channels
+    pendingIds.forEach((id, idx) => {
+      seedChannel(raw, id, 401 + idx, BASE_NOW - (5 - idx) * MS_PER_MINUTE, null);
+    });
+
+    // Make pending[0] fail on pass 1 to verify backoff still works and doesn't block pending[1..4]
+    let now = BASE_NOW;
+    const fetchFn = vi.fn<typeof fetch>(async (input) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith('/playlistItems')) {
+        const pl = url.searchParams.get('playlistId')!;
+        if (pl === `UU${pendingIds[0]!.slice(2)}`) {
+          return jsonResponse({ error: { code: 500, message: 'transient' } }, 500);
+        }
+        return jsonResponse({
+          nextPageToken: `NEXT_${pl}`,
+          items: [{ id: '1', contentDetails: { videoId: `v_${pl}_${now}`, videoPublishedAt: new Date(now).toISOString() } }],
+        });
+      }
+      const ids = (url.searchParams.get('id') ?? '').split(',');
+      return jsonResponse({
+        items: ids.map((id) => {
+          const suffix = id.split('_')[1]?.slice(2) ?? '';
+          const chId = `UC${suffix}`;
+          return makeRawVideo({ id, snippet: { channelId: chId, title: id, liveBroadcastContent: 'none' } });
+        }),
+      });
+    });
+
+    const client = new YouTubeClient({ apiKey: 'k', fetchFn, maxRetries: 0 });
+    const makeCfg = () => resolveIngestConfig({}, { batchSize: 1, maxPagesPerTick: 1, minEligibleVideos: 1, now: () => now });
+
+    const visited: string[] = [];
+    for (let i = 0; i < 6; i += 1) {
+      const res = await ingestTick(db, client, makeCfg());
+      visited.push(res.channelsProcessed[0]!.channelId);
+      now += 1 * MS_PER_MINUTE;
+    }
+
+    // All 5 pending channels are visited before liveCursorId (even though liveCursorId has a cursor and pending[0] failed!)
+    expect(visited.slice(0, 5)).toEqual(pendingIds);
+    expect(visited[5]).toBe(liveCursorId);
+    expect((await getChannelRow(db, pendingIds[0]!))?.status).toBe('error');
+    // pending[1] transitioned to live with an unfinished cursor, so it did NOT hog tick 2
+    expect((await getChannelRow(db, pendingIds[1]!))?.status).toBe('live');
+    expect((await getChannelRow(db, pendingIds[1]!))?.ingest_cursor).toBeTruthy();
+
+    // Clear all live cursors -> tier 3 (liveDoneId, stalest incremental) runs next
+    raw.prepare('UPDATE channels SET ingest_cursor = NULL').run();
+    const t7 = await ingestTick(db, client, makeCfg());
+    expect(t7.channelsProcessed[0]!.channelId).toBe(liveDoneId);
+  });
 });

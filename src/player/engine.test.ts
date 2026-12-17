@@ -866,4 +866,67 @@ describe('CouchWavePlayerEngine (MVP.md §7.5)', () => {
       warnSpy.mockRestore();
     }
   });
+
+  it('manual pause() cancels pendingRejoinOnVisible and hiddenPauseTimer so returning visible stays paused (TT-P8)', async () => {
+    vi.useFakeTimers();
+    const listeners = new Map<string, Set<() => void>>();
+    const fakeDoc = {
+      visibilityState: 'visible' as 'visible' | 'hidden',
+      addEventListener: (type: string, fn: () => void) => {
+        const set = listeners.get(type) ?? new Set();
+        set.add(fn);
+        listeners.set(type, set);
+      },
+      removeEventListener: (type: string, fn: () => void) => {
+        listeners.get(type)?.delete(fn);
+      },
+    };
+    vi.stubGlobal('document', fakeDoc);
+
+    // Case 1: visibility pause happens first, then manual pause (e.g. sleep timer) while hidden
+    const ctx = setupEngine({ hiddenPauseMs: 0, requireVisibilityForAutoplay: true });
+    const mountPromise = ctx.mount();
+    await vi.advanceTimersByTimeAsync(0);
+    await mountPromise;
+
+    await ctx.engine.tune(101);
+    ctx.getHarness().triggerState(YTPlayerState.PLAYING);
+    const loadsBefore = vi.mocked(ctx.getHarness().player.loadVideoById).mock.calls.length;
+
+    fakeDoc.visibilityState = 'hidden';
+    for (const fn of listeners.get('visibilitychange') ?? []) fn();
+    expect(ctx.engine.getState().status).toBe('paused');
+
+    // Manual pause while hidden (sleep timer expired)
+    ctx.engine.pause();
+
+    // Returning visible must NOT auto-rejoin live
+    ctx.advanceNow(10_000);
+    fakeDoc.visibilityState = 'visible';
+    for (const fn of listeners.get('visibilitychange') ?? []) fn();
+    expect(ctx.engine.getState().status).toBe('paused');
+    expect(vi.mocked(ctx.getHarness().player.loadVideoById).mock.calls.length).toBe(loadsBefore);
+    ctx.engine.destroy();
+
+    // Case 2: delayed hiddenPauseTimer is pending when manual pause() fires
+    const ctx2 = setupEngine({ hiddenPauseMs: 5_000, requireVisibilityForAutoplay: true });
+    const m2 = ctx2.mount();
+    await vi.advanceTimersByTimeAsync(0);
+    await m2;
+    await ctx2.engine.tune(101);
+    ctx2.getHarness().triggerState(YTPlayerState.PLAYING);
+    const loadsBefore2 = vi.mocked(ctx2.getHarness().player.loadVideoById).mock.calls.length;
+
+    fakeDoc.visibilityState = 'hidden';
+    for (const fn of listeners.get('visibilitychange') ?? []) fn();
+    // Manual pause before the 5s timer fires
+    ctx2.engine.pause();
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    fakeDoc.visibilityState = 'visible';
+    for (const fn of listeners.get('visibilitychange') ?? []) fn();
+    expect(ctx2.engine.getState().status).toBe('paused');
+    expect(vi.mocked(ctx2.getHarness().player.loadVideoById).mock.calls.length).toBe(loadsBefore2);
+    ctx2.engine.destroy();
+  });
 });
