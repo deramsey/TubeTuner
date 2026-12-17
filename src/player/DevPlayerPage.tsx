@@ -22,6 +22,7 @@ export function DevPlayerPage() {
   const engineRef = useRef<CouchWavePlayerEngine | null>(null);
   const [channelInput, setChannelInput] = useState('101');
   const [state, setState] = useState<PlaybackState | null>(null);
+  const [lastError, setLastError] = useState<{ code: number; videoId: string } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
@@ -29,7 +30,12 @@ export function DevPlayerPage() {
       onToast: (msg) => setToast(msg),
     });
     engineRef.current = engine;
-    const unsubscribe = engine.subscribe(setState);
+    const unsubscribe = engine.subscribe((next) => {
+      setState(next);
+      if (next.errorCode !== undefined) {
+        setLastError({ code: next.errorCode, videoId: next.lastErrorVideoId ?? next.videoId });
+      }
+    });
 
     if (stageRef.current) {
       void engine.mount(stageRef.current);
@@ -110,6 +116,10 @@ export function DevPlayerPage() {
             <dt>Behind Live</dt><dd>{state.behindLiveSec > 0 ? `-${formatTime(state.behindLiveSec)}` : 'Live'}</dd>
             <dt>Muted</dt><dd>{state.muted ? 'Yes' : 'No'}</dd>
             <dt>Up Next</dt><dd>{state.upNext ? state.upNext.title : '—'}</dd>
+            <dt>Last Error</dt>
+            <dd style={{ color: lastError ? '#f87171' : undefined }}>
+              {lastError ? `error ${lastError.code} (${lastError.videoId || '—'})` : '—'}
+            </dd>
             {state.errorMessage ? (
               <>
                 <dt>Error</dt><dd style={{ color: '#f87171' }}>{state.errorMessage}</dd>

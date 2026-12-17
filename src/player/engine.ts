@@ -43,6 +43,7 @@ export interface PlaybackState {
   muted?: boolean;
   errorCode?: number;
   errorMessage?: string;
+  lastErrorVideoId?: string;
 }
 
 export interface PlayerEngine {
@@ -435,6 +436,7 @@ export class CouchWavePlayerEngine implements PlayerEngine {
       behindLiveSec: 0,
       errorCode: undefined,
       errorMessage: undefined,
+      lastErrorVideoId: undefined,
     });
 
     if (!this.clock.isSynced()) {
@@ -535,7 +537,12 @@ export class CouchWavePlayerEngine implements PlayerEngine {
     this.emit({ muted: m, status: nextStatus });
   }
 
-  private playSlot(index: number, mode: Mode, forceStartSeconds?: number): void {
+  private playSlot(
+    index: number,
+    mode: Mode,
+    forceStartSeconds?: number,
+    preserveError = false,
+  ): void {
     if (!this.player) return;
     const slot = this.slots[index];
     if (!slot) return;
@@ -586,8 +593,9 @@ export class CouchWavePlayerEngine implements PlayerEngine {
       behindLiveSec,
       status: 'loading',
       upNext,
-      errorCode: undefined,
-      errorMessage: undefined,
+      ...(preserveError
+        ? {}
+        : { errorCode: undefined, errorMessage: undefined, lastErrorVideoId: undefined }),
     });
 
     if (this.muted) {
@@ -635,6 +643,8 @@ export class CouchWavePlayerEngine implements PlayerEngine {
         this.emit({
           status: this.state.status === 'blocked-autoplay' ? 'blocked-autoplay' : 'playing',
           position: this.safeCurrentTime(),
+          errorCode: undefined,
+          errorMessage: undefined,
         });
         break;
       case YTPlayerState.PAUSED:
@@ -670,10 +680,14 @@ export class CouchWavePlayerEngine implements PlayerEngine {
     if (this.destroyed) return;
     this.clearAutoplayTimer();
 
-    if (this.state.videoId && this.state.channelNumber > 0) {
+    const failedVideoId = this.state.videoId;
+    const channelNumber = this.state.channelNumber;
+    console.warn('[couchwave:player] onError', errorCode, failedVideoId, channelNumber);
+
+    if (failedVideoId && channelNumber > 0) {
       void this.reportErrorFn({
-        videoId: this.state.videoId,
-        channelNumber: this.state.channelNumber,
+        videoId: failedVideoId,
+        channelNumber,
         errorCode,
       });
     }
@@ -681,7 +695,7 @@ export class CouchWavePlayerEngine implements PlayerEngine {
     if (errorCode === REFERRER_CONFIG_ERROR_CODE) {
       const message =
         'Video player configuration error (code 153). Please check referrer or privacy blocker settings.';
-      this.emit({ status: 'error', errorCode, errorMessage: message });
+      this.emit({ status: 'error', errorCode, errorMessage: message, lastErrorVideoId: failedVideoId });
       this.onToast?.(message);
       return;
     }
@@ -692,20 +706,23 @@ export class CouchWavePlayerEngine implements PlayerEngine {
         this.emit({
           status: 'error',
           errorCode,
-          errorMessage: "Can't play this channel right now.",
+          errorMessage: `Can't play this channel right now (error ${errorCode}).`,
+          lastErrorVideoId: failedVideoId,
         });
         return;
       }
 
+      const skipMessage = `Skipped an unavailable video (error ${errorCode})`;
+      this.emit({ errorCode, errorMessage: skipMessage, lastErrorVideoId: failedVideoId });
+      this.onToast?.(skipMessage);
+
       const nextIndex = this.currentSlotIndex + 1;
       if (nextIndex < this.slots.length) {
-        this.onToast?.('Skipped an unavailable video');
-        this.playSlot(nextIndex, 'live', 0);
+        this.playSlot(nextIndex, 'live', 0, true);
         return;
       }
 
-      this.onToast?.('Skipped an unavailable video');
-      void this.tune(this.state.channelNumber);
+      void this.tune(channelNumber);
       return;
     }
 
@@ -713,6 +730,7 @@ export class CouchWavePlayerEngine implements PlayerEngine {
       status: 'error',
       errorCode,
       errorMessage: `Playback error (code ${errorCode}).`,
+      lastErrorVideoId: failedVideoId,
     });
   }
 

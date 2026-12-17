@@ -294,49 +294,77 @@ describe('CouchWavePlayerEngine (MVP.md §7.5)', () => {
     ctx.engine.destroy();
   });
 
-  it('reports skippable errors (100/101/150) and advances to the next slot at 0s', async () => {
-    const ctx = setupEngine();
-    await ctx.mount();
-    await ctx.engine.tune(101);
+  it('reports skippable errors (100/101/150), includes code in toast/state, logs warn, and advances to next slot at 0s', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const ctx = setupEngine();
+      await ctx.mount();
+      await ctx.engine.tune(101);
 
-    ctx.getHarness().triggerError(150);
-    expect(ctx.reports).toEqual([{ videoId: 'vid_101_1', channelNumber: 101, errorCode: 150 }]);
-    expect(ctx.toasts).toEqual(['Skipped an unavailable video']);
-    expect(ctx.getHarness().player.loadVideoById).toHaveBeenLastCalledWith({
-      videoId: 'vid_101_2',
-      startSeconds: 0,
-    });
-    ctx.engine.destroy();
+      ctx.getHarness().triggerError(150);
+      expect(warnSpy).toHaveBeenCalledWith('[couchwave:player] onError', 150, 'vid_101_1', 101);
+      expect(ctx.reports).toEqual([{ videoId: 'vid_101_1', channelNumber: 101, errorCode: 150 }]);
+      expect(ctx.toasts).toEqual(['Skipped an unavailable video (error 150)']);
+      expect(ctx.engine.getState().errorCode).toBe(150);
+      expect(ctx.engine.getState().errorMessage).toBe('Skipped an unavailable video (error 150)');
+      expect(ctx.engine.getState().lastErrorVideoId).toBe('vid_101_1');
+      expect(ctx.getHarness().player.loadVideoById).toHaveBeenLastCalledWith({
+        videoId: 'vid_101_2',
+        startSeconds: 0,
+      });
+
+      // Active error fields clear once the next slot starts playing
+      ctx.getHarness().triggerState(YTPlayerState.PLAYING);
+      expect(ctx.engine.getState().errorCode).toBeUndefined();
+      expect(ctx.engine.getState().errorMessage).toBeUndefined();
+      ctx.engine.destroy();
+    } finally {
+      warnSpy.mockRestore();
+    }
   });
 
   it('caps consecutive skips at 3 by default and shows fallback message (MVP.md v1.4)', async () => {
-    const ctx = setupEngine();
-    await ctx.mount();
-    await ctx.engine.tune(101);
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const ctx = setupEngine();
+      await ctx.mount();
+      await ctx.engine.tune(101);
 
-    ctx.getHarness().triggerError(101); // 1 -> skips to vid 2
-    expect(ctx.engine.getState().videoId).toBe('vid_101_2');
-    ctx.getHarness().triggerError(101); // 2 -> skips to vid 3
-    expect(ctx.engine.getState().videoId).toBe('vid_101_3');
-    ctx.getHarness().triggerError(101); // 3 -> cap hit
-    expect(ctx.engine.getState().status).toBe('error');
-    expect(ctx.engine.getState().errorCode).toBe(101);
-    expect(ctx.engine.getState().errorMessage).toBe("Can't play this channel right now.");
-    ctx.engine.destroy();
+      ctx.getHarness().triggerError(101); // 1 -> skips to vid 2
+      expect(ctx.engine.getState().videoId).toBe('vid_101_2');
+      ctx.getHarness().triggerError(101); // 2 -> skips to vid 3
+      expect(ctx.engine.getState().videoId).toBe('vid_101_3');
+      ctx.getHarness().triggerError(101); // 3 -> cap hit
+      expect(warnSpy).toHaveBeenCalledTimes(3);
+      expect(ctx.engine.getState().status).toBe('error');
+      expect(ctx.engine.getState().errorCode).toBe(101);
+      expect(ctx.engine.getState().lastErrorVideoId).toBe('vid_101_3');
+      expect(ctx.engine.getState().errorMessage).toBe("Can't play this channel right now (error 101).");
+      ctx.engine.destroy();
+    } finally {
+      warnSpy.mockRestore();
+    }
   });
 
   it('handles Error 153 (Referer config error) without skipping to the next slot', async () => {
-    const ctx = setupEngine();
-    await ctx.mount();
-    await ctx.engine.tune(101);
-    const loadCalls = vi.mocked(ctx.getHarness().player.loadVideoById).mock.calls.length;
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const ctx = setupEngine();
+      await ctx.mount();
+      await ctx.engine.tune(101);
+      const loadCalls = vi.mocked(ctx.getHarness().player.loadVideoById).mock.calls.length;
 
-    ctx.getHarness().triggerError(153);
-    expect(ctx.reports).toEqual([{ videoId: 'vid_101_1', channelNumber: 101, errorCode: 153 }]);
-    expect(ctx.engine.getState().status).toBe('error');
-    expect(ctx.engine.getState().errorCode).toBe(153);
-    expect(vi.mocked(ctx.getHarness().player.loadVideoById).mock.calls.length).toBe(loadCalls);
-    ctx.engine.destroy();
+      ctx.getHarness().triggerError(153);
+      expect(warnSpy).toHaveBeenCalledWith('[couchwave:player] onError', 153, 'vid_101_1', 101);
+      expect(ctx.reports).toEqual([{ videoId: 'vid_101_1', channelNumber: 101, errorCode: 153 }]);
+      expect(ctx.engine.getState().status).toBe('error');
+      expect(ctx.engine.getState().errorCode).toBe(153);
+      expect(ctx.engine.getState().lastErrorVideoId).toBe('vid_101_1');
+      expect(vi.mocked(ctx.getHarness().player.loadVideoById).mock.calls.length).toBe(loadCalls);
+      ctx.engine.destroy();
+    } finally {
+      warnSpy.mockRestore();
+    }
   });
 
   it('falls back to muted autoplay after 1.5s if playback stays unstarted', async () => {
