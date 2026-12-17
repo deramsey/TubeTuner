@@ -25,3 +25,4 @@ _Updated 2026-12-17:_ TT-PM0 done on `main` (build/test/lint/typecheck/dry-run g
 - TT-PM1 (PM): e2e suite in `tests/e2e` — no-overlap (4 viewports), axe a11y (7 routes x 4 viewports), live real-data tune-in. 40 passing. Lighthouse a11y 100 (Copilot). **Not yet run:** Lighthouse mobile Performance, 3-day quota soak (#8, needs deployed Worker), TV D-pad manual pass.
 - TT-P5, TT-G5, TT-C4: merged.
 - TT-PM2: tagged `v0.1.0-rc1` locally (no remote yet).
+- Lighthouse mobile (local prod build, slow-4G sim, 2026-12-17): / perf 86 a11y 100; /guide perf 89 a11y 100; /browse perf 92 a11y 100. Meets MVP #10. Watch is closest to the 85 bar (LCP 4.2s); consider font trimming/preload post-launch.
