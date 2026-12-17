@@ -91,3 +91,45 @@ test('a wide guide loads schedules across real Worker loopback invocations', asy
   expect(rows).toHaveLength(14);
   expect(rows.every((row) => row.slots.length > 0)).toBe(true);
 });
+
+test('D1 snapshots contain only eligible videos from the scheduled channel', async () => {
+  const db = bindings.DB;
+  const channelId = 'eligibility-check';
+  const eligibleId = 'eligible001';
+  const checkedAt = Date.now();
+  const exclusions = [
+    'short_duration', 'short_hashtag', 'too_long', 'age_restricted', 'not_embeddable',
+    'made_for_kids', 'live_or_upcoming', 'not_public', 'not_processed', 'region_blocked',
+  ];
+  const insertVideo = db.prepare(`
+    INSERT INTO videos (id, channel_id, title, duration_sec, eligible, exclude_reason, last_checked_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `);
+  await db.batch([
+    db.prepare(`
+      INSERT INTO channels (id, number, title, uploads_playlist_id, primary_genre, status, created_at, updated_at)
+      VALUES (?, 199, 'Eligibility Check', 'eligibility-uploads', 'science', 'live', ?, ?)
+    `).bind(channelId, checkedAt, checkedAt),
+    insertVideo.bind(eligibleId, channelId, 'Eligible video', 7000, 1, null, checkedAt),
+    ...exclusions.map((reason, index) => insertVideo.bind(
+      `excluded${String(index).padStart(3, '0')}`, channelId, reason,
+      reason === 'short_duration' ? 60 : reason === 'too_long' ? 7201 : 7000, 0, reason, checkedAt,
+    )),
+  ]);
+
+  const response = await SELF.fetch(origin + `/api/channels/199/schedule?from=${midnight}&to=${midnight + 7_200_000}`);
+  expect(response.status).toBe(200);
+  const { slots } = await response.json<{ slots: Slot[] }>();
+  expect(new Set(slots.map(({ videoId }) => videoId))).toEqual(new Set([eligibleId]));
+
+  const counts = await db.prepare(`
+    SELECT COUNT(*) AS slotCount,
+           SUM(CASE WHEN v.eligible = 1 THEN 0 ELSE 1 END) AS ineligibleCount
+    FROM schedule_snapshots s
+    JOIN json_each(s.data, '$.slots') slot
+    LEFT JOIN videos v ON v.id = json_extract(slot.value, '$.videoId') AND v.channel_id = s.channel_id
+    WHERE s.channel_id = ? AND s.day = ?
+  `).bind(channelId, dayId(midnight)).first<{ slotCount: number; ineligibleCount: number | null }>();
+  expect(counts?.slotCount).toBeGreaterThan(0);
+  expect(counts?.ineligibleCount).toBe(0);
+});
