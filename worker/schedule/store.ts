@@ -2,18 +2,22 @@ import type { Slot } from '../../shared/contract';
 import { buildDay, DAY_MS } from './engine';
 import type { ScheduleDay, ScheduleVideo } from './engine';
 import type { Bindings } from '../env';
-import { isMixId, VIDEO_DATA_TTL_MS } from '../db/mixes';
+import { inGenre, isMixId, VIDEO_DATA_TTL_MS } from '../db/mixes';
 import { buildMixSnapshot, unpackMixDay } from './mix-store';
 import type { CompactMixDay } from './mix-store';
 
 const TTL_MS = 2 * DAY_MS;
 type Storage = Pick<Bindings, 'DB' | 'CACHE' | 'SCHEDULE_SALT'>;
-type Schedules = Map<string, ScheduleDay>;
+type StoredDay = ScheduleDay & { mixRevision?: number };
+type Schedules = Map<string, StoredDay>;
+type MixRevisions = Map<string, number>;
 type SnapshotData = ScheduleDay | CompactMixDay;
-interface Proposal { id: string; data: string; expires: number }
+interface Proposal { id: string; data: string; expires: number; revision?: number }
 
-function unpackSnapshot(id: string, snapshot: SnapshotData): ScheduleDay {
-  return isMixId(id) ? unpackMixDay(snapshot as CompactMixDay) : snapshot as ScheduleDay;
+function unpackSnapshot(id: string, snapshot: SnapshotData): StoredDay {
+  if (!isMixId(id)) return snapshot as ScheduleDay;
+  const mix = snapshot as CompactMixDay;
+  return { ...unpackMixDay(mix), mixRevision: mix.revision ?? 0 };
 }
 interface SnapshotRow { channel_id: string; data: string; expires_at: number }
 
@@ -21,19 +25,56 @@ export function dayId(time: number) {
   return new Date(time).toISOString().slice(0, 10);
 }
 
-export function scheduleKey(id: string, day: string) {
-  return `sched:v1:${id}:${day}`;
+export function scheduleKey(id: string, day: string, revision = 0) {
+  const key = `sched:v1:${id}:${day}`;
+  return revision ? `${key}:r${revision}` : key;
 }
 
-async function readDay(env: Storage, ids: string[], day: string, now: number): Promise<Schedules> {
+async function mixRevisions(db: D1Database, ids: string[]): Promise<MixRevisions> {
+  const mixes = ids.filter(isMixId);
+  if (!mixes.length) return new Map();
+  const { results } = await db.prepare(`
+    SELECT 'mix:' || slug AS id, mix_revision AS revision
+    FROM genres WHERE slug IN (SELECT substr(value, 5) FROM json_each(?))
+  `).bind(JSON.stringify(mixes)).all<{ id: string; revision: number }>();
+  return new Map(results.map(({ id, revision }) => [id, revision]));
+}
+
+async function trimOptedOutSpills(
+  db: D1Database, schedules: Schedules, revisions: MixRevisions, day: string, now: number, recheck = false,
+) {
+  const boundary = Date.parse(day + 'T00:00:00Z') + DAY_MS;
+  const candidates = [...schedules].flatMap(([id, schedule]) => {
+    const last = schedule.slots.at(-1);
+    return isMixId(id) && (recheck || schedule.mixRevision !== revisions.get(id)) && last?.creator && last.end > boundary
+      ? [{ id, videoId: last.videoId, creatorId: last.creator.channelId }]
+      : [];
+  });
+  if (!candidates.length) return;
+  const { results } = await db.prepare(`
+    SELECT json_extract(candidate.value, '$.id') AS id
+    FROM json_each(?1) candidate
+    JOIN genres g ON g.slug = substr(json_extract(candidate.value, '$.id'), 5)
+    JOIN channels c ON c.id = json_extract(candidate.value, '$.creatorId')
+    JOIN videos v ON v.id = json_extract(candidate.value, '$.videoId') AND v.channel_id = c.id
+    WHERE c.enabled = 1 AND c.status = 'live' AND ${inGenre('c', 'g.slug')}
+      AND v.eligible = 1 AND v.last_checked_at > ?2 AND (v.mix_playback_blocked = 0 OR v.report_count = 0)
+  `).bind(JSON.stringify(candidates), now - VIDEO_DATA_TTL_MS).all<{ id: string }>();
+  const allowed = new Set(results.map(({ id }) => id));
+  for (const { id } of candidates) {
+    if (!allowed.has(id)) schedules.get(id)!.slots.at(-1)!.end = boundary;
+  }
+}
+
+async function readDay(env: Storage, ids: string[], day: string, now: number, revisions: MixRevisions): Promise<Schedules> {
   const schedules: Schedules = new Map();
   const misses: string[] = [];
   // KV supports up to 100 keys in a bulk read.
   for (let i = 0; i < ids.length; i += 100) {
     const batch = ids.slice(i, i + 100);
-    const cached = await env.CACHE.get<SnapshotData>(batch.map((id) => scheduleKey(id, day)), 'json');
+    const cached = await env.CACHE.get<SnapshotData>(batch.map((id) => scheduleKey(id, day, revisions.get(id))), 'json');
     for (const id of batch) {
-      const value = cached.get(scheduleKey(id, day));
+      const value = cached.get(scheduleKey(id, day, revisions.get(id)));
       if (value) schedules.set(id, unpackSnapshot(id, value));
       else misses.push(id);
     }
@@ -48,6 +89,12 @@ async function readDay(env: Storage, ids: string[], day: string, now: number): P
     `).bind(day, now, JSON.stringify(misses)).all<SnapshotRow>();
     for (const row of results) schedules.set(row.channel_id, unpackSnapshot(row.channel_id, JSON.parse(row.data)));
   }
+  if (day === dayId(now) || day === dayId(now + DAY_MS)) {
+    for (const [id, schedule] of schedules) {
+      if (isMixId(id) && schedule.mixRevision !== revisions.get(id)) schedules.delete(id);
+    }
+  }
+  await trimOptedOutSpills(env.DB, schedules, revisions, day, now);
   return schedules;
 }
 
@@ -80,14 +127,21 @@ async function creatorProposals(
 }
 
 async function freezeMissing(
-  env: Storage, ids: string[], day: string, previous: Schedules, schedules: Schedules, now: number,
+  env: Storage, ids: string[], day: string, previous: Schedules, schedules: Schedules, now: number, revisions: MixRevisions,
 ) {
   const missing = ids.filter((id) => !schedules.has(id));
   if (!missing.length) return;
+  const mixIds = missing.filter(isMixId);
+  const priorMixes = new Map(mixIds.flatMap((id) => {
+    const snapshot = previous.get(id);
+    return snapshot ? [[id, snapshot] as const] : [];
+  }));
+  // A fresh day must not inherit a reported or removed video even if the previous day is frozen.
+  await trimOptedOutSpills(env.DB, priorMixes, revisions, dayId(Date.parse(day) - DAY_MS), now, true);
   const [creators, mixes] = await Promise.all([
     creatorProposals(env, missing.filter((id) => !isMixId(id)), day, previous, now),
-    Promise.all(missing.filter(isMixId).map((id) => buildMixSnapshot(
-      env.DB, id, day, env.SCHEDULE_SALT, now, previous.get(id),
+    Promise.all(mixIds.map((id) => buildMixSnapshot(
+      env.DB, id, day, env.SCHEDULE_SALT, now, revisions.get(id) ?? 0, previous.get(id),
     ))).then((proposals) => proposals.filter((proposal) => proposal !== undefined)),
   ]);
   if (day < dayId(now - DAY_MS) || day > dayId(now + DAY_MS)) {
@@ -109,14 +163,17 @@ async function freezeProposals(
   const candidateId = "json_extract(candidate.value, '$.id')";
   const canSave = table === 'schedule_snapshots'
     ? `SELECT 1 FROM channels WHERE id = ${candidateId} AND enabled = 1 AND status = 'live'`
-    : `SELECT 1 FROM genres WHERE slug = substr(${candidateId}, 5)`;
+    : `SELECT 1 FROM genres WHERE slug = substr(${candidateId}, 5) AND mix_revision = json_extract(candidate.value, '$.revision')`;
+  const replaceStale = table === 'mix_schedule_snapshots'
+    ? "OR COALESCE(json_extract(mix_schedule_snapshots.data, '$.revision'), 0) <> json_extract(excluded.data, '$.revision')"
+    : '';
   const [inserted, chosen] = await env.DB.batch<SnapshotRow>([
     env.DB.prepare(`
       INSERT INTO ${table} (channel_id, day, data, expires_at)
       SELECT ${candidateId}, ?1, json_extract(candidate.value, '$.data'), json_extract(candidate.value, '$.expires')
       FROM json_each(?2) candidate WHERE EXISTS (${canSave})
       ON CONFLICT (channel_id, day) DO UPDATE SET data = excluded.data, expires_at = excluded.expires_at
-      WHERE ${table}.expires_at <= ?3
+      WHERE ${table}.expires_at <= ?3 ${replaceStale}
       RETURNING channel_id
     `).bind(day, JSON.stringify(proposals), now),
     env.DB.prepare(`
@@ -130,7 +187,7 @@ async function freezeProposals(
   const writes = chosen.results.filter((row) => winners.has(row.channel_id) && row.expires_at - Date.now() >= 61_000);
   for (let i = 0; i < writes.length; i += 6) {
     await Promise.all(writes.slice(i, i + 6).map((row) =>
-      env.CACHE.put(scheduleKey(row.channel_id, day), row.data, {
+      env.CACHE.put(scheduleKey(row.channel_id, day, schedules.get(row.channel_id)?.mixRevision), row.data, {
         expiration: Math.floor(row.expires_at / 1000),
       }).catch(() => console.warn('Schedule KV write failed', day)),
     ));
@@ -155,21 +212,22 @@ export function scheduleBatches(ids: string[]) {
 export async function scheduleWindow(
   env: Storage, ids: string[], from: number, to: number, now = Date.now(),
 ): Promise<Map<string, Slot[]>> {
+  const revisions = await mixRevisions(env.DB, ids);
   const first = Math.floor(from / DAY_MS) * DAY_MS;
-  let previous = await readDay(env, ids, dayId(first - DAY_MS), now);
+  let previous = await readDay(env, ids, dayId(first - DAY_MS), now, revisions);
   if (first === Math.floor(now / DAY_MS) * DAY_MS + DAY_MS) {
     // A direct request for tomorrow still needs today's Mix spill-over on a cold cache.
     const needsToday = ids.filter((id) => isMixId(id) && !previous.has(id));
     if (needsToday.length) {
-      const yesterday = await readDay(env, needsToday, dayId(first - 2 * DAY_MS), now);
-      await freezeMissing(env, needsToday, dayId(first - DAY_MS), yesterday, previous, now);
+      const yesterday = await readDay(env, needsToday, dayId(first - 2 * DAY_MS), now, revisions);
+      await freezeMissing(env, needsToday, dayId(first - DAY_MS), yesterday, previous, now, revisions);
     }
   }
   const result = new Map(ids.map((id) => [id, [] as Slot[]]));
   for (let midnight = first; midnight < to; midnight += DAY_MS) {
     const day = dayId(midnight);
-    const current = await readDay(env, ids, day, now);
-    await freezeMissing(env, ids, day, previous, current, now);
+    const current = await readDay(env, ids, day, now, revisions);
+    await freezeMissing(env, ids, day, previous, current, now, revisions);
     for (const [id, slots] of result) {
       const schedule = current.get(id);
       const segmentStart = Math.max(from, midnight);
@@ -189,11 +247,12 @@ export async function scheduleWindow(
 
 export async function prewarmSchedules(env: Storage, ids: string[], scheduledTime: number) {
   const now = Date.now();
+  const revisions = await mixRevisions(env.DB, ids);
   const today = dayId(scheduledTime);
   const tomorrow = dayId(scheduledTime + DAY_MS);
-  const yesterday = await readDay(env, ids, dayId(scheduledTime - DAY_MS), now);
-  const previous = await readDay(env, ids, today, now);
-  await freezeMissing(env, ids, today, yesterday, previous, now);
-  const next = await readDay(env, ids, tomorrow, now);
-  await freezeMissing(env, ids, tomorrow, previous, next, now);
+  const yesterday = await readDay(env, ids, dayId(scheduledTime - DAY_MS), now, revisions);
+  const previous = await readDay(env, ids, today, now, revisions);
+  await freezeMissing(env, ids, today, yesterday, previous, now, revisions);
+  const next = await readDay(env, ids, tomorrow, now, revisions);
+  await freezeMissing(env, ids, tomorrow, previous, next, now, revisions);
 }

@@ -10,6 +10,7 @@ type CompactVideo = [videoId: string, title: string, thumbnailUrl: string, durat
 
 export interface CompactMixDay {
   startAt: number;
+  revision?: number;
   creators: SlotCreator[];
   videos: CompactVideo[];
   order: number[];
@@ -28,13 +29,14 @@ export function unpackMixDay({ startAt, creators, videos, order }: CompactMixDay
 }
 
 export async function buildMixSnapshot(
-  db: D1Database, id: string, day: string, salt: string, now: number, previous?: ScheduleDay,
+  db: D1Database, id: string, day: string, salt: string, now: number, revision: number, previous?: ScheduleDay,
 ) {
   // Read compact libraries first. Full metadata is fetched only for videos that get a slot.
   const { results: sources } = await db.prepare(`
     SELECT c.id AS channelId, c.number AS channelNumber, c.title,
       (SELECT json_group_array(json_array(v.id, v.duration_sec, v.last_checked_at))
-       FROM videos v WHERE v.channel_id = c.id AND v.eligible = 1 AND v.last_checked_at > ?2) AS videos
+       FROM videos v WHERE v.channel_id = c.id AND v.eligible = 1 AND v.last_checked_at > ?2
+         AND (v.mix_playback_blocked = 0 OR v.report_count = 0)) AS videos
     FROM channels c
     WHERE c.enabled = 1 AND c.status = 'live' AND ${inGenre('c', '?1')}
   `).bind(mixGenre(id), now - VIDEO_DATA_TTL_MS).all<SourceRow>();
@@ -52,6 +54,7 @@ export async function buildMixSnapshot(
   const { results: details } = await db.prepare(`
     SELECT id, title, COALESCE(thumbnail_url, '') AS thumbnailUrl
     FROM videos WHERE eligible = 1 AND last_checked_at > ? AND id IN (SELECT value FROM json_each(?))
+      AND (mix_playback_blocked = 0 OR report_count = 0)
   `).bind(now - VIDEO_DATA_TTL_MS, JSON.stringify(ids)).all<{ id: string; title: string; thumbnailUrl: string }>();
   const metadata = new Map(details.map((video) => [video.id, video]));
   // A deletion between the two reads must not produce a snapshot with missing metadata.
@@ -79,6 +82,6 @@ export async function buildMixSnapshot(
     }
     order.push(index);
   }
-  const compact: CompactMixDay = { startAt, creators, videos, order };
-  return { id, data: JSON.stringify(compact), expires };
+  const compact: CompactMixDay = { startAt, revision, creators, videos, order };
+  return { id, data: JSON.stringify(compact), expires, revision };
 }

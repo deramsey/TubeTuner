@@ -31,7 +31,8 @@ reportRoutes.post('/report', async (c) => {
       RETURNING count
     `).bind(bucket, windowStart, LIMIT),
     c.env.DB.prepare(`
-      UPDATE videos SET report_count = report_count + 1
+      UPDATE videos SET report_count = report_count + 1,
+        mix_playback_blocked = CASE WHEN report_count = 0 THEN ?6 ELSE MAX(mix_playback_blocked, ?6) END
       WHERE id = ?1 AND eligible = 1 AND EXISTS (
         SELECT 1 FROM channels c
         WHERE c.id = videos.channel_id AND c.enabled = 1 AND c.status = 'live'
@@ -41,7 +42,7 @@ reportRoutes.post('/report', async (c) => {
           )))
       ) AND changes() = 1
     `).bind(report.videoId, report.channelNumber, Number(c.env.FEATURE_MIX_CHANNELS === '1'),
-      minMixChannels(c.env), now - VIDEO_DATA_TTL_MS),
+      minMixChannels(c.env), now - VIDEO_DATA_TTL_MS, Number(report.errorCode === 101 || report.errorCode === 150)),
   ]);
   if (limit.results.length === 0) {
     const response = errorResponse(429, 'REPORT_RATE_LIMITED', 'Too many playback reports');

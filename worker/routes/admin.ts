@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { hasSession, issueSession, sessionCookie, tokensMatch } from '../auth/session';
 import { adminChannels, insertGenres, requireChannel, validateGenres, writeAdmin } from '../db/admin';
 import { genres } from '../db/channels';
+import { invalidateChannelMixes } from '../db/mix-invalidation';
 import type { Bindings, WorkerEnv } from '../env';
 import { ApiException } from '../http';
 import { dayId, scheduleKey } from '../schedule/store';
@@ -129,7 +130,12 @@ export function createAdminRoutes(resolveChannel?: ChannelResolver) {
     const slugs = await validateGenres(db, newNumber, primary, data.genres ?? current.genres);
     const enabled = data.enabled ?? current.enabled;
     const minimum = Number(c.env.MIN_ELIGIBLE_VIDEOS || 25);
+    const now = Date.now();
+    const genresChanged = primary !== current.primaryGenre || slugs.length !== current.genres.length
+      || slugs.some((slug) => !current.genres.includes(slug));
+    const invalidate = genresChanged || enabled !== current.enabled ? invalidateChannelMixes(db, id, now, slugs) : [];
     await writeAdmin(db, [
+      ...invalidate,
       db.prepare(`
         UPDATE channels SET number = ?, primary_genre = ?, enabled = ?, updated_at = ?,
           status = CASE WHEN ? = 0 THEN 'disabled'
@@ -138,9 +144,11 @@ export function createAdminRoutes(resolveChannel?: ChannelResolver) {
             WHEN last_ingested_at IS NULL THEN 'pending'
             ELSE 'insufficient' END
         WHERE id = ?
-      `).bind(newNumber, primary, Number(enabled), Date.now(), Number(enabled), minimum, id),
-      db.prepare('DELETE FROM channel_genres WHERE channel_id = ?').bind(id),
-      insertGenres(db, id, slugs),
+      `).bind(newNumber, primary, Number(enabled), now, Number(enabled), minimum, id),
+      ...(genresChanged ? [
+        db.prepare('DELETE FROM channel_genres WHERE channel_id = ?').bind(id),
+        insertGenres(db, id, slugs),
+      ] : []),
     ]);
     return c.json(await requireChannel(db, id));
   });
@@ -153,8 +161,11 @@ export function createAdminRoutes(resolveChannel?: ChannelResolver) {
       db.prepare('SELECT day FROM schedule_snapshots WHERE channel_id = ?').bind(id).all<{ day: string }>(),
       c.env.CACHE.list({ prefix: `sched:v1:${id}:` }),
     ]);
-    await writeAdmin(db, [db.prepare('DELETE FROM channels WHERE id = ?').bind(id)]);
     const now = Date.now();
+    await writeAdmin(db, [
+      ...invalidateChannelMixes(db, id, now),
+      db.prepare('DELETE FROM channels WHERE id = ?').bind(id),
+    ]);
     const days = [now - DAY_MS, now, now + DAY_MS].map(dayId);
     const names = new Set([
       ...snapshots.results.map(({ day }) => scheduleKey(id, day)),
