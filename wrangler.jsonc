@@ -42,7 +42,9 @@
 		"MAX_VIDEOS_PER_CHANNEL": "500",
 		"INGEST_BATCH_SIZE": "1",
 		"DAILY_QUOTA_STOP": "8000",
-		"SCHEDULE_SALT": "tubetuner-v1"
+		"SCHEDULE_SALT": "tubetuner-v1",
+		"FEATURE_MIX_CHANNELS": "1",
+		"MIX_MIN_CHANNELS": "3"
 	},
 	"observability": {
 		"enabled": true

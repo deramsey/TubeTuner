@@ -22,6 +22,7 @@ export default defineConfig(async () => ({
             kvNamespaces: ['CACHE', 'COLD_CACHE'],
             bindings: {
               SCHEDULE_SALT: 'test-salt',
+              FEATURE_MIX_CHANNELS: '1',
               ADMIN_TOKEN: 'synthetic-admin-token',
               SESSION_SECRET: 'synthetic-test-session-signing-key',
               DAILY_QUOTA_STOP: '8000',
