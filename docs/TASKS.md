@@ -6,7 +6,7 @@
 | TT-C1 | codex | todo | codex/phase1 | |
 | TT-G1 | gemini | DONE (merged) | gemini/phase1 | verified: 36 tests |
 | TT-G2 | gemini | todo | gemini/phase1 | needs Derek's approval of list |
-| TT-P1 | copilot | todo | copilot/phase1 | |
-| TT-P2 | copilot | todo | copilot/phase1 | |
+| TT-P1 | copilot | DONE (merged) | copilot/phase1 | |
+| TT-P2 | copilot | DONE (merged) | copilot/phase1 | |
 
 _Updated 2026-12-17:_ TT-PM0 done on `main` (build/test/lint/typecheck/dry-run green). Gemini (t30) and Copilot (t2z) started Phase 1. **Codex (t2y) blocked**: its terminal shows a "Full Access" permission selection; Derek must confirm and submit the pasted TT-C1 task.
