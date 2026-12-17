@@ -670,4 +670,112 @@ describe('CouchWavePlayerEngine (MVP.md §7.5)', () => {
     expect(ctx.engine.getState().status).toBe('blocked-autoplay');
     ctx.engine.destroy();
   });
+
+  it('auto-unmutes once ~1s after muted recovery reaches PLAYING when unmute holds (TT-G9 addendum)', async () => {
+    vi.useFakeTimers();
+    const ctx = setupEngine({ hadSessionGesture: () => true });
+    const mountPromise = ctx.mount();
+    await vi.advanceTimersByTimeAsync(0);
+    await mountPromise;
+
+    await ctx.engine.tune(101);
+    const h = ctx.getHarness();
+    // Simulate -1, 3, -1 muted recovery -> PLAYING
+    h.triggerState(YTPlayerState.UNSTARTED);
+    h.triggerState(YTPlayerState.BUFFERING);
+    h.triggerState(YTPlayerState.UNSTARTED);
+    h.triggerState(YTPlayerState.PLAYING);
+    expect(ctx.engine.getState().status).toBe('blocked-autoplay');
+    expect(h.player.unMute).not.toHaveBeenCalled();
+
+    // 1s later -> unMute + setVolume(100)
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(h.player.unMute).toHaveBeenCalledTimes(1);
+    expect(h.player.setVolume).toHaveBeenCalledWith(100);
+    expect(ctx.engine.getState().status).toBe('playing');
+    expect(ctx.engine.getState().muted).toBe(false);
+
+    // Holds past 1.5s verification window
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(ctx.engine.getState().status).toBe('playing');
+    expect(ctx.engine.getState().muted).toBe(false);
+    expect(h.player.mute).toHaveBeenCalledTimes(1); // only the initial fallback
+    ctx.engine.destroy();
+  });
+
+  it('re-mutes and shows Tap for sound if browser refuses auto-unmute (PAUSED or isMuted still true)', async () => {
+    vi.useFakeTimers();
+    // Case A: browser drops to PAUSED during 1.5s verify window
+    const ctxA = setupEngine({ hadSessionGesture: () => true });
+    const mA = ctxA.mount();
+    await vi.advanceTimersByTimeAsync(0);
+    await mA;
+
+    await ctxA.engine.tune(101);
+    const hA = ctxA.getHarness();
+    hA.triggerState(YTPlayerState.UNSTARTED);
+    hA.triggerState(YTPlayerState.BUFFERING);
+    hA.triggerState(YTPlayerState.UNSTARTED);
+    hA.triggerState(YTPlayerState.PLAYING);
+
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(hA.player.unMute).toHaveBeenCalledTimes(1);
+
+    hA.triggerState(YTPlayerState.PAUSED);
+    expect(hA.player.mute).toHaveBeenCalledTimes(2); // fallback + rollback
+    expect(hA.player.playVideo).toHaveBeenCalledTimes(2); // fallback + rollback
+    expect(ctxA.engine.getState().status).toBe('blocked-autoplay');
+    expect(ctxA.engine.getState().muted).toBe(true);
+
+    // Returning to PLAYING must NOT loop auto-unmute again
+    hA.triggerState(YTPlayerState.PLAYING);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(hA.player.unMute).toHaveBeenCalledTimes(1);
+    ctxA.engine.destroy();
+
+    // Case B: player stays PLAYING but isMuted() remains true at 1.5s check
+    const ctxB = setupEngine({ hadSessionGesture: () => true });
+    const mB = ctxB.mount();
+    await vi.advanceTimersByTimeAsync(0);
+    await mB;
+
+    await ctxB.engine.tune(101);
+    const hB = ctxB.getHarness();
+    hB.player.isMuted = vi.fn(() => true);
+    hB.triggerState(YTPlayerState.UNSTARTED);
+    hB.triggerState(YTPlayerState.BUFFERING);
+    hB.triggerState(YTPlayerState.UNSTARTED);
+    hB.triggerState(YTPlayerState.PLAYING);
+
+    await vi.advanceTimersByTimeAsync(1_000);
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(hB.player.mute).toHaveBeenCalledTimes(2);
+    expect(ctxB.engine.getState().status).toBe('blocked-autoplay');
+    expect(ctxB.engine.getState().muted).toBe(true);
+    ctxB.engine.destroy();
+  });
+
+  it('never auto-unmutes without a session gesture or when startMuted is true', async () => {
+    vi.useFakeTimers();
+    for (const opts of [
+      { hadSessionGesture: () => false, startMuted: false },
+      { hadSessionGesture: () => true, startMuted: true },
+    ]) {
+      const ctx = setupEngine(opts);
+      const m = ctx.mount();
+      await vi.advanceTimersByTimeAsync(0);
+      await m;
+
+      await ctx.engine.tune(101);
+      const h = ctx.getHarness();
+      h.triggerState(YTPlayerState.UNSTARTED);
+      h.triggerState(YTPlayerState.BUFFERING);
+      h.triggerState(YTPlayerState.UNSTARTED);
+      h.triggerState(YTPlayerState.PLAYING);
+
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(h.player.unMute).not.toHaveBeenCalled();
+      ctx.engine.destroy();
+    }
+  });
 });
