@@ -19,6 +19,9 @@ export interface ChannelRow {
   ingest_cursor: string | null;
   last_ingested_at: number | null;
   last_refreshed_at: number | null;
+  last_attempt_at?: number | null;
+  attempt_count?: number;
+  next_attempt_at?: number | null;
   created_at: number;
   updated_at: number;
   /** Non-null when selected from a queued admin refresh request (migrations/0003_admin.sql). */
@@ -45,24 +48,33 @@ export interface RefreshCandidateRow {
   last_checked_at: number;
 }
 
-export async function selectStaleChannels(db: D1Database, limit: number): Promise<ChannelRow[]> {
+export async function selectStaleChannels(
+  db: D1Database,
+  limit: number,
+  now: number = Date.now(),
+): Promise<ChannelRow[]> {
   if (limit <= 0) return [];
   const res = await db
     .prepare(
       `SELECT c.*, r.requested_at AS refresh_requested_at
        FROM channels c
        LEFT JOIN channel_refresh_requests r ON r.channel_id = c.id
-       WHERE c.enabled = 1 AND c.status != 'disabled'
+       WHERE c.enabled = 1
+         AND c.status != 'disabled'
+         AND (
+           c.next_attempt_at IS NULL
+           OR c.next_attempt_at <= ?
+           OR (r.requested_at IS NOT NULL AND r.requested_at > COALESCE(c.last_attempt_at, 0))
+         )
        ORDER BY
          CASE WHEN r.requested_at IS NOT NULL THEN 0 ELSE 1 END ASC,
          r.requested_at ASC,
-         CASE WHEN c.ingest_cursor IS NOT NULL THEN 0 ELSE 1 END ASC,
-         CASE WHEN c.last_ingested_at IS NULL THEN 0 ELSE 1 END ASC,
-         c.last_ingested_at ASC,
+         CASE WHEN c.ingest_cursor IS NOT NULL AND COALESCE(c.attempt_count, 0) = 0 THEN 0 ELSE 1 END ASC,
+         COALESCE(c.last_attempt_at, c.last_ingested_at, 0) ASC,
          c.created_at ASC
        LIMIT ?`,
     )
-    .bind(limit)
+    .bind(now, limit)
     .all<ChannelRow>();
   return res.results;
 }
@@ -265,19 +277,29 @@ export async function updateChannelAfterIngest(
     ingestCursor: string | null;
     completed: boolean;
     now: number;
+    /** Non-zero on failure; omitted/0 resets backoff state on success (TT-G10). */
+    attemptCount?: number;
+    nextAttemptAt?: number | null;
   },
 ): Promise<void> {
+  const attemptCount = params.attemptCount ?? 0;
+  const nextAttemptAt = params.nextAttemptAt ?? null;
+
   if (params.completed) {
     await db
       .prepare(
         `UPDATE channels
-         SET status = ?, eligible_count = ?, ingest_cursor = ?, last_ingested_at = ?, last_refreshed_at = ?, updated_at = ?
+         SET status = ?, eligible_count = ?, ingest_cursor = ?,
+             last_ingested_at = ?, last_refreshed_at = ?,
+             last_attempt_at = ?, attempt_count = 0, next_attempt_at = NULL,
+             updated_at = ?
          WHERE id = ?`,
       )
       .bind(
         params.status,
         params.eligibleCount,
         params.ingestCursor,
+        params.now,
         params.now,
         params.now,
         params.now,
@@ -288,13 +310,18 @@ export async function updateChannelAfterIngest(
     await db
       .prepare(
         `UPDATE channels
-         SET status = ?, eligible_count = ?, ingest_cursor = ?, updated_at = ?
+         SET status = ?, eligible_count = ?, ingest_cursor = ?,
+             last_attempt_at = ?, attempt_count = ?, next_attempt_at = ?,
+             updated_at = ?
          WHERE id = ?`,
       )
       .bind(
         params.status,
         params.eligibleCount,
         params.ingestCursor,
+        params.now,
+        attemptCount,
+        nextAttemptAt,
         params.now,
         params.channelId,
       )

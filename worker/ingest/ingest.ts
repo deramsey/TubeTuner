@@ -8,7 +8,7 @@ import {
   YouTubeClient,
   type YouTubeVideo,
 } from '../youtube';
-import { MS_PER_DAY, resolveIngestConfig, type IngestConfig, type IngestEnvVars } from './config';
+import { computeBackoffMs, MS_PER_DAY, MS_PER_MINUTE, resolveIngestConfig, type IngestConfig, type IngestEnvVars } from './config';
 import {
   bumpLineupRevision,
   countChannelVideos,
@@ -315,6 +315,8 @@ export async function ingestChannel(
     const message = redactApiKey(err instanceof Error ? err.message : String(err));
     const totalEligible = await countEligibleVideos(db, channel.id);
     const nextStatus: ChannelStatus = channel.status === 'live' ? 'live' : 'error';
+    const nextAttemptCount = (channel.attempt_count ?? 0) + 1;
+    const backoffMs = computeBackoffMs(nextAttemptCount);
     await updateChannelAfterIngest(db, {
       channelId: channel.id,
       status: nextStatus,
@@ -322,6 +324,8 @@ export async function ingestChannel(
       ingestCursor: pageToken,
       completed: false,
       now,
+      attemptCount: nextAttemptCount,
+      nextAttemptAt: now + backoffMs,
     });
     await writeIngestLog(db, {
       at: now,
@@ -329,7 +333,7 @@ export async function ingestChannel(
       job,
       units: unitsUsed,
       ok: false,
-      message: `Error during ${mode}: ${message}`,
+      message: `Error during ${mode} (attempt ${nextAttemptCount}, backoff ${Math.round(backoffMs / MS_PER_MINUTE)}m): ${message}`,
     });
     return {
       channelId: channel.id,
@@ -359,7 +363,7 @@ export async function ingestTick(
   const config: IngestConfig =
     configInput && 'classify' in configInput ? configInput : resolveIngestConfig(configInput);
 
-  const channels = await selectStaleChannels(db, config.batchSize);
+  const channels = await selectStaleChannels(db, config.batchSize, config.now());
   const channelsProcessed: ChannelIngestResult[] = [];
   let totalUnitsUsed = 0;
   let quotaExhausted = false;

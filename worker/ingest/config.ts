@@ -1,6 +1,22 @@
 import type { ClassifyConfig } from '../youtube';
 
+export const MS_PER_MINUTE = 60_000;
+export const MS_PER_HOUR = 3_600_000;
 export const MS_PER_DAY = 86_400_000;
+
+/** Exponential backoff schedule for failing channels (10m, 30m, 2h, 6h cap; TT-G10). */
+export const INGEST_BACKOFF_SCHEDULE_MS = [
+  10 * MS_PER_MINUTE,
+  30 * MS_PER_MINUTE,
+  2 * MS_PER_HOUR,
+  6 * MS_PER_HOUR,
+] as const;
+
+export function computeBackoffMs(attemptCount: number): number {
+  if (!Number.isFinite(attemptCount) || attemptCount <= 0) return 0;
+  const idx = Math.min(Math.floor(attemptCount) - 1, INGEST_BACKOFF_SCHEDULE_MS.length - 1);
+  return INGEST_BACKOFF_SCHEDULE_MS[idx]!;
+}
 
 export interface IngestEnvVars {
   REGION?: string;
