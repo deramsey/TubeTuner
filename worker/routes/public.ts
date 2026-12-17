@@ -31,7 +31,10 @@ function numberParam(value: string) {
 }
 
 async function cached<T>(c: Context<WorkerEnv>, ttl: number, load: () => Promise<T>) {
-  const key = new Request(c.req.url);
+  const revision = await c.env.DB.prepare('SELECT revision FROM lineup_revision WHERE id = 1').first<number>('revision');
+  const url = new URL(c.req.url);
+  url.searchParams.set('_lineup_revision', String(revision));
+  const key = new Request(url);
   const hit = await caches.default.match(key);
   if (hit) return hit;
   const response = Response.json(await load(), { headers: { 'Cache-Control': `public, max-age=${ttl}` } });

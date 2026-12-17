@@ -22,6 +22,8 @@ export default defineConfig(async () => ({
             kvNamespaces: ['CACHE', 'COLD_CACHE'],
             bindings: {
               SCHEDULE_SALT: 'test-salt',
+              ADMIN_TOKEN: 'synthetic-admin-token',
+              SESSION_SECRET: 'synthetic-test-session-signing-key',
               DAILY_QUOTA_STOP: '8000',
               TEST_MIGRATIONS: await readD1Migrations('./migrations'),
             },

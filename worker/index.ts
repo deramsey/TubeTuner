@@ -2,6 +2,8 @@ import { WorkerEntrypoint } from 'cloudflare:workers';
 import { Hono } from 'hono';
 import type { Bindings, WorkerEnv } from './env';
 import { ApiException, errorResponse, securityHeaders } from './http';
+import { createAdminRoutes } from './routes/admin';
+import { reportRoutes } from './routes/report';
 import { publicRoutes } from './routes/public';
 import { prewarmSchedules } from './schedule/store';
 
@@ -22,6 +24,8 @@ app.get('/api/time', (c) => {
 });
 
 app.route('/api', publicRoutes);
+app.route('/api', reportRoutes);
+app.route('/api/admin', createAdminRoutes());
 
 export class SchedulePrewarmer extends WorkerEntrypoint<Bindings> {
   async run(ids: string[], scheduledTime: number) {
@@ -39,7 +43,12 @@ export default {
       case '30 3 * * *': // TT-G3: refreshTick
         return;
       case '0 20 * * *': {
-        await env.DB.prepare('DELETE FROM schedule_snapshots WHERE expires_at <= ?').bind(Date.now()).run();
+        const now = Date.now();
+        await env.DB.batch([
+          env.DB.prepare('DELETE FROM schedule_snapshots WHERE expires_at <= ?').bind(now),
+          env.DB.prepare('DELETE FROM channel_previews WHERE expires_at <= ?').bind(now),
+          env.DB.prepare('DELETE FROM video_report_limits WHERE window_start < ?').bind(now - 60_000),
+        ]);
         const { results } = await env.DB.prepare(
           "SELECT id FROM channels WHERE enabled = 1 AND status = 'live' ORDER BY number",
         ).all<{ id: string }>();
