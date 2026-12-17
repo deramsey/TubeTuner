@@ -39,21 +39,21 @@
   { "input": "https://www.youtube.com/@Fireship", "primary_genre": "tech", "genres": ["tech"], "starter": false, "reason": "Fast-paced software engineering and developer explainers." },
   { "input": "https://www.youtube.com/@LGR", "primary_genre": "tech", "genres": ["tech", "gaming", "history"], "starter": false, "reason": "Retro PC hardware, oddware, and classic games." },
 
-  { "input": "https://www.youtube.com/@GameMakersToolkit", "primary_genre": "gaming", "genres": ["gaming", "tech"], "starter": false, "reason": "Thoughtful video game design analysis." },
+  { "input": "https://www.youtube.com/@GMTK", "primary_genre": "gaming", "genres": ["gaming", "tech"], "starter": false, "reason": "Thoughtful video game design analysis." },
   { "input": "https://www.youtube.com/@SummoningSalt", "primary_genre": "gaming", "genres": ["gaming", "history"], "starter": false, "reason": "Documentary-style speedrunning world record histories." },
-  { "input": "https://www.youtube.com/@dunkey", "primary_genre": "gaming", "genres": ["gaming", "comedy"], "starter": false, "reason": "Sharp, evergreen comedic game reviews and essays." },
-  { "input": "https://www.youtube.com/@Ahoy", "primary_genre": "gaming", "genres": ["gaming", "history"], "starter": false, "reason": "Cinematic mini-documentaries on gaming history." },
+  { "input": "https://www.youtube.com/@videogamedunkey", "primary_genre": "gaming", "genres": ["gaming", "comedy"], "starter": false, "reason": "Sharp, evergreen comedic game reviews and essays." },
+  { "input": "https://www.youtube.com/@XboxAhoy", "primary_genre": "gaming", "genres": ["gaming", "history"], "starter": false, "reason": "Cinematic mini-documentaries on gaming history." },
   { "input": "https://www.youtube.com/@noclipdocs", "primary_genre": "gaming", "genres": ["gaming", "history"], "starter": false, "reason": "Behind-the-scenes video game documentaries." },
   { "input": "https://www.youtube.com/@NoRollsBarred", "primary_genre": "gaming", "genres": ["gaming", "comedy"], "starter": false, "reason": "Adult ensemble board game and social deduction shows." },
 
   { "input": "https://www.youtube.com/@ryanGeorge", "primary_genre": "comedy", "genres": ["comedy"], "starter": false, "reason": "Absurdist comedy sketches and standalone shorts >3m." },
-  { "input": "https://www.youtube.com/@VLDL", "primary_genre": "comedy", "genres": ["comedy", "gaming"], "starter": false, "reason": "High-production gaming and fantasy sketch comedy." },
+  { "input": "https://www.youtube.com/@VivaLaDirtLeague", "primary_genre": "comedy", "genres": ["comedy", "gaming"], "starter": false, "reason": "High-production gaming and fantasy sketch comedy." },
   { "input": "https://www.youtube.com/@Taskmaster", "primary_genre": "comedy", "genres": ["comedy"], "starter": false, "reason": "Full comedy panel-show episodes (verify US region restriction)." },
   { "input": "https://www.youtube.com/@JetLagTheGame", "primary_genre": "comedy", "genres": ["comedy", "outdoors"], "starter": false, "reason": "Real-world global travel competition series." },
 
   { "input": "https://www.youtube.com/@bingingwithbabish", "primary_genre": "food", "genres": ["food"], "starter": false, "reason": "Recreation of iconic film/TV dishes and cooking basics." },
   { "input": "https://www.youtube.com/@JKenjiLopezAlt", "primary_genre": "food", "genres": ["food", "science"], "starter": false, "reason": "POV home cooking grounded in food science." },
-  { "input": "https://www.youtube.com/@adamragusea", "primary_genre": "food", "genres": ["food", "science"], "starter": false, "reason": "Practical home recipes and food journalism." },
+  { "input": "https://www.youtube.com/@aragusea", "primary_genre": "food", "genres": ["food", "science"], "starter": false, "reason": "Practical home recipes and food journalism." },
   { "input": "https://www.youtube.com/@EthanChlebowski", "primary_genre": "food", "genres": ["food", "science"], "starter": false, "reason": "Technique-first everyday cooking experiments." },
   { "input": "https://www.youtube.com/@InternetShaquille", "primary_genre": "food", "genres": ["food", "comedy"], "starter": false, "reason": "Brisk, witty cooking advice and technique." },
   { "input": "https://www.youtube.com/@MythicalKitchen", "primary_genre": "food", "genres": ["food", "comedy"], "starter": false, "reason": "Playful culinary challenges and Last Meals interviews." },
@@ -89,7 +89,7 @@
   { "input": "https://www.youtube.com/@FortNine", "primary_genre": "autos", "genres": ["autos", "science"], "starter": false, "reason": "Cinematic motorcycle gear, physics, and engineering." },
   { "input": "https://www.youtube.com/@Donut", "primary_genre": "autos", "genres": ["autos", "comedy"], "starter": false, "reason": "Enthusiast car culture, builds, and history." },
   { "input": "https://www.youtube.com/@EngineeringExplained", "primary_genre": "autos", "genres": ["autos", "science"], "starter": false, "reason": "Automotive physics and drivetrain breakdowns." },
-  { "input": "https://www.youtube.com/@MattOffRoadRecovery", "primary_genre": "autos", "genres": ["autos", "outdoors"], "starter": false, "reason": "Utah desert off-road vehicle recoveries and builds." },
+  { "input": "https://www.youtube.com/@MattsOffRoadRecovery", "primary_genre": "autos", "genres": ["autos", "outdoors"], "starter": false, "reason": "Utah desert off-road vehicle recoveries and builds." },
   { "input": "https://www.youtube.com/@Hagerty", "primary_genre": "autos", "genres": ["autos", "history"], "starter": false, "reason": "Classic car stories, Icons, and automotive films." },
 
   { "input": "https://www.youtube.com/@nprmusic", "primary_genre": "art-music", "genres": ["art-music"], "starter": false, "reason": "Tiny Desk Concerts across every genre (non-VEVO)." },
@@ -98,5 +98,7 @@
   { "input": "https://www.youtube.com/@CorridorCrew", "primary_genre": "art-music", "genres": ["art-music", "tech", "comedy"], "starter": false, "reason": "VFX artists react and filmmaking breakdowns." },
   { "input": "https://www.youtube.com/@EveryFrameAPainting", "primary_genre": "art-music", "genres": ["art-music", "history"], "starter": false, "reason": "Classic film editing and cinematography essays." },
   { "input": "https://www.youtube.com/@Nerdwriter1", "primary_genre": "art-music", "genres": ["art-music", "history"], "starter": false, "reason": "Essays on cinema, painting, music, and culture." },
-  { "input": "https://www.youtube.com/@BaumgartnerRestoration", "primary_genre": "art-music", "genres": ["art-music", "makers"], "starter": false, "reason": "Soothing fine-art painting conservation and restoration." }
+  { "input": "https://www.youtube.com/@BaumgartnerRestoration", "primary_genre": "art-music", "genres": ["art-music", "makers"], "starter": false, "reason": "Soothing fine-art painting conservation and restoration." },
+  { "input": "https://www.youtube.com/@Vsauce", "primary_genre": "science", "genres": ["science", "history"], "starter": false, "reason": "Mind-bending curiosity essays on science and philosophy." },
+  { "input": "https://www.youtube.com/@minutephysics", "primary_genre": "science", "genres": ["science"], "starter": false, "reason": "Hand-drawn physics explanations (check >181s)." }
 ]

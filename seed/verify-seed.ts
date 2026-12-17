@@ -117,7 +117,11 @@ interface VerifiedCandidate {
 const API_BASE = 'https://www.googleapis.com/youtube/v3';
 const TARGET_CHANNELS = 75;
 const MIN_ELIGIBLE = 25;
-const SAMPLE_PAGES = 2; // Up to 100 recent uploads per channel (5 units/channel)
+const INITIAL_SAMPLE_PAGES = 2; // 100 uploads fast check
+const MAX_SAMPLE_PAGES = 10; // Match MAX_VIDEOS_PER_CHANNEL=500 for Shorts-heavy channels
+const DAILY_QUOTA_STOP = 8_000;
+
+let totalUnitsUsed = 0;
 
 function loadApiKey(repoRoot: string): string {
   if (process.env.YOUTUBE_API_KEY?.trim()) {
@@ -139,6 +143,10 @@ function loadApiKey(repoRoot: string): string {
 }
 
 async function ytGet<T>(apiKey: string, endpoint: string, params: Record<string, string>): Promise<T> {
+  if (totalUnitsUsed + 1 > DAILY_QUOTA_STOP) {
+    throw new Error(`Daily quota hard stop reached (${totalUnitsUsed}/${DAILY_QUOTA_STOP} units)`);
+  }
+  totalUnitsUsed += 1;
   const url = new URL(`${API_BASE}/${endpoint}`);
   for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
   url.searchParams.set('key', apiKey);
@@ -183,10 +191,14 @@ async function verifyCandidate(apiKey: string, candidate: Candidate): Promise<Ve
         : `@${ch.snippet.customUrl}`
       : null;
 
-    const videoIds: string[] = [];
+    let eligibleCount = 0;
+    let madeForKidsCount = 0;
+    let checkedCount = 0;
+    const excludeSummary: Partial<Record<ExcludeReason, number>> = {};
+
     let pageToken: string | undefined;
     if (uploads) {
-      for (let p = 0; p < SAMPLE_PAGES; p += 1) {
+      for (let p = 0; p < MAX_SAMPLE_PAGES; p += 1) {
         const plParams: Record<string, string> = {
           part: 'contentDetails',
           playlistId: uploads,
@@ -194,35 +206,30 @@ async function verifyCandidate(apiKey: string, candidate: Candidate): Promise<Ve
         };
         if (pageToken) plParams.pageToken = pageToken;
         const pl = await ytGet<RawPlaylistItemsResponse>(apiKey, 'playlistItems', plParams);
-        for (const item of pl.items ?? []) {
-          const vid = item.contentDetails?.videoId;
-          if (vid) videoIds.push(vid);
+        const batch = (pl.items ?? [])
+          .map((item) => item.contentDetails?.videoId)
+          .filter((id): id is string => Boolean(id));
+
+        if (batch.length > 0) {
+          const vData = await ytGet<RawVideoListResponse>(apiKey, 'videos', {
+            part: 'contentDetails,status,snippet,liveStreamingDetails',
+            id: batch.join(','),
+          });
+          for (const raw of vData.items ?? []) {
+            checkedCount += 1;
+            if (raw.status?.madeForKids === true) madeForKidsCount += 1;
+            const res = classifyRaw(raw);
+            if (res.eligible) {
+              eligibleCount += 1;
+            } else if (res.reason) {
+              excludeSummary[res.reason] = (excludeSummary[res.reason] ?? 0) + 1;
+            }
+          }
         }
+
         pageToken = pl.nextPageToken;
         if (!pageToken) break;
-      }
-    }
-
-    let eligibleCount = 0;
-    let madeForKidsCount = 0;
-    let checkedCount = 0;
-    const excludeSummary: Partial<Record<ExcludeReason, number>> = {};
-
-    for (let i = 0; i < videoIds.length; i += 50) {
-      const batch = videoIds.slice(i, i + 50);
-      const vData = await ytGet<RawVideoListResponse>(apiKey, 'videos', {
-        part: 'contentDetails,status,snippet,liveStreamingDetails',
-        id: batch.join(','),
-      });
-      for (const raw of vData.items ?? []) {
-        checkedCount += 1;
-        if (raw.status?.madeForKids === true) madeForKidsCount += 1;
-        const res = classifyRaw(raw);
-        if (res.eligible) {
-          eligibleCount += 1;
-        } else if (res.reason) {
-          excludeSummary[res.reason] = (excludeSummary[res.reason] ?? 0) + 1;
-        }
+        if (p + 1 >= INITIAL_SAMPLE_PAGES && eligibleCount >= MIN_ELIGIBLE) break;
       }
     }
 
@@ -282,7 +289,7 @@ async function main(): Promise<void> {
   const blockBySlug = new Map(genres.map((g) => [g.slug, g.number_block]));
   const candidates = JSON.parse(readFileSync(resolve(here, 'candidates.json'), 'utf8')) as Candidate[];
 
-  console.log(`Verifying ${candidates.length} candidates (up to ${SAMPLE_PAGES * 50} uploads each)...`);
+  console.log(`Verifying ${candidates.length} candidates (adaptive: ${INITIAL_SAMPLE_PAGES * 50} to ${MAX_SAMPLE_PAGES * 50} uploads)...`);
   const verified: VerifiedCandidate[] = [];
   const seenIds = new Set<string>();
 
@@ -313,8 +320,34 @@ async function main(): Promise<void> {
 
   const starterValid = starters.filter((v) => v.channelId !== null);
   const curatedNeeded = Math.max(0, TARGET_CHANNELS - starterValid.length);
-  const selected = [...starterValid, ...passingCurated.slice(0, curatedNeeded)];
-  const alternates = passingCurated.slice(curatedNeeded);
+
+  // Pick curated channels by balancing genres (always pick from the currently smallest genre first)
+  const genreCounts = new Map<string, number>();
+  for (const g of genres) genreCounts.set(g.slug, 0);
+  for (const v of starterValid) {
+    genreCounts.set(v.candidate.primary_genre, (genreCounts.get(v.candidate.primary_genre) ?? 0) + 1);
+  }
+  const poolByGenre = new Map<string, VerifiedCandidate[]>();
+  for (const g of genres) poolByGenre.set(g.slug, []);
+  for (const v of passingCurated) {
+    poolByGenre.get(v.candidate.primary_genre)?.push(v);
+  }
+  const pickedCurated: VerifiedCandidate[] = [];
+  while (pickedCurated.length < curatedNeeded) {
+    const available = genres
+      .map((g) => g.slug)
+      .filter((slug) => (poolByGenre.get(slug)?.length ?? 0) > 0);
+    if (available.length === 0) break;
+    available.sort((a, b) => (genreCounts.get(a) ?? 0) - (genreCounts.get(b) ?? 0));
+    const chosenSlug = available[0]!;
+    const next = poolByGenre.get(chosenSlug)!.shift()!;
+    pickedCurated.push(next);
+    genreCounts.set(chosenSlug, (genreCounts.get(chosenSlug) ?? 0) + 1);
+  }
+
+  const pickedSet = new Set(pickedCurated);
+  const selected = [...starterValid, ...pickedCurated];
+  const alternates = passingCurated.filter((v) => !pickedSet.has(v));
 
   const nextOffset = new Map<string, number>();
   const seedChannels: SeedChannel[] = selected.map((v) => {
@@ -340,6 +373,7 @@ async function main(): Promise<void> {
     '# TT-G2 Seed Verification Report',
     '',
     `Generated: ${new Date().toISOString()}`,
+    `YouTube Data API quota used: **${totalUnitsUsed}** / ${DAILY_QUOTA_STOP} units`,
     `Selected: **${seedChannels.length}** channels (${starterValid.length} starter + ${selected.length - starterValid.length} curated) · Alternates: **${alternates.length}** · Excluded candidates: **${rejectedCurated.length}**`,
     '',
     '> **Approval gate (MVP.md D11):** Nothing is seeded to production until Derek approves this list.',
@@ -379,7 +413,7 @@ async function main(): Promise<void> {
     '|---|---|---|---|---|',
     ...rejectedCurated.map(
       (v) =>
-        `| ${v.title.replaceAll('|', '\\|')} | ${v.candidate.input} | ${v.eligibleCount}/${v.checkedCount} | ${d12Label(v)} | ${v.error ?? formatExcludes(v.excludeSummary)} |`,
+        `| ${v.title.replaceAll('|', '\\|')} | ${v.candidate.input} | ${v.eligibleCount}/${v.checkedCount} | ${d12Label(v)} | ${(v.error ?? formatExcludes(v.excludeSummary)).replace(/\s+/g, ' ').replaceAll('|', '\\|')} |`,
     ),
     '',
   ];
@@ -389,6 +423,7 @@ async function main(): Promise<void> {
   const reportPath = resolve(reportDir, 'TT-G2-seed-report.md');
   writeFileSync(reportPath, reportLines.join('\n'), 'utf8');
   console.log(`\nWrote seed/channels.json (${seedChannels.length} channels) and docs/handoffs/TT-G2-seed-report.md`);
+  console.log(`Total YouTube API quota units used: ${totalUnitsUsed} / ${DAILY_QUOTA_STOP}`);
 }
 
 main().catch((err) => {
