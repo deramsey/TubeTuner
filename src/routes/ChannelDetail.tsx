@@ -58,7 +58,10 @@ export default function ChannelDetail() {
         <div className="channel-hero__actions">
           <Button variant="primary" onClick={() => navigate(`/c/${channel.number}${location.search}`)}>Watch live</Button>
           <Button variant="secondary" aria-pressed={favorite} onClick={toggleFavorite}>{favorite ? '★ Favorited' : '☆ Favorite'}</Button>
-          <a className="cw-button cw-button--ghost cw-button--md" href={channel.youtubeUrl} target="_blank" rel="noopener noreferrer">Open on YouTube ↗</a>
+          <a className="cw-button cw-button--ghost cw-button--md" href={channel.youtubeUrl} target="_blank" rel="noopener noreferrer">
+            <img className="youtube-icon" src="/youtube-icon-16-white.svg" alt="" aria-hidden="true" />
+            Open on YouTube ↗
+          </a>
         </div>
       </header>
       <section className="schedule-section" aria-labelledby="schedule-heading">
