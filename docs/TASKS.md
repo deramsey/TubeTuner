@@ -4,7 +4,7 @@
 |---|---|---|---|---|
 | TT-PM0 | pm | in progress | master | scaffold |
 | TT-C1 | codex | todo | codex/phase1 | |
-| TT-G1 | gemini | todo | gemini/phase1 | |
+| TT-G1 | gemini | DONE (merged) | gemini/phase1 | verified: 36 tests |
 | TT-G2 | gemini | todo | gemini/phase1 | needs Derek's approval of list |
 | TT-P1 | copilot | todo | copilot/phase1 | |
 | TT-P2 | copilot | todo | copilot/phase1 | |
