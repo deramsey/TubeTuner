@@ -5,9 +5,13 @@ export interface Channel {
   number: number; // CouchWave channel number
   title: string; handle?: string; avatarUrl: string;
   primaryGenre: string; genres: string[]; // genre slugs
-  youtubeUrl: string; // https://www.youtube.com/channel/UC…
+  youtubeUrl: string; // https://www.youtube.com/channel/UC… ('' for mixes: UI must not render a YouTube link)
+  kind?: ChannelKind; // absent = 'creator'. 'mix' = derived per-genre channel (MVP §6.4)
 }
-export interface Slot { videoId: string; title: string; thumbnailUrl: string; start: number; end: number; }
+export type ChannelKind = 'creator' | 'mix';
+/** Source creator of a slot. Present only on mix-channel slots (MVP §6.4). */
+export interface SlotCreator { channelId: string; channelNumber: number; title: string; }
+export interface Slot { videoId: string; title: string; thumbnailUrl: string; start: number; end: number; creator?: SlotCreator; }
 export interface Lineup { genres: Genre[]; channels: Channel[]; version: string; }
 export interface NowNext { channelNumber: number; now: Slot; next: Slot; }
 

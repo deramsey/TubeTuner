@@ -9,7 +9,7 @@
 | **Product owner** | Derek (final say on scope, naming, and all production deploys) |
 | **Project manager agent** | Claude Code |
 | **Hosting** | Cloudflare Workers (static assets + API + cron), deployed by Derek |
-| **Doc status** | v1.4 — 2026-12-17. This file is the source of truth. Changes go through the PM (Claude Code) and are logged in §17. |
+| **Doc status** | v1.5 — 2026-12-17. This file is the source of truth. Changes go through the PM (Claude Code) and are logged in §17. |
 
 ---
 
@@ -66,6 +66,7 @@ User accounts and cross-device sync · user-created channels · current livestre
 | D10 | **Free `workers.dev` domain** at launch. A custom domain comes later. |
 | D11 | **Launch lineup = 75 channels**: the 24 in Appendix A + about 51 curated by Gemini. **Derek approves the full list before anything is seeded** (TT-G2 gate). |
 | D12 | **Audience: general / family-friendly adults and teens, never child-directed.** Exclude channels that are child-focused (made for young kids, toy/unboxing-for-kids, nursery, kids' learning) **and channels whose creators or regular on-screen stars are minors** (kid-led channels, family vlogs built around children). Video game channels suitable for all ages are fine. See §5.5. |
+| D13 | **Mix channels (v1.5).** One derived "Mix" channel per genre (number = genre block, e.g. 100), shared schedule drawn fairly from all live creators in that genre. No Everything mix at MVP. See §6.4. |
 
 ---
 
@@ -249,6 +250,19 @@ Put the pure functions (`shuffle`, `buildDay`, `slotAt`) in `worker/schedule/` w
 The client must use **server time**, not the device clock. `GET /api/time` returns `{now}`. The client measures RTT and keeps `offset = serverNow + rtt/2 − Date.now()`, re-syncing every 10 minutes and on tab focus.
 
 ---
+
+## 6.4 Mix channels (v1.5, D13)
+
+A **Mix** is a derived channel per genre: "Science Mix", "Tech Mix", and so on. It plays a deterministic, shared schedule drawn from **every live creator channel in that genre**, so viewers get variety instead of one creator's catalog.
+
+- **Identity:** `id = "mix:<genre-slug>"`, `number = genre.numberBlock` (100, 200, ... 1000; the free number at the top of each block), `kind = "mix"`, title `"<Genre name> Mix"`, `avatarUrl = ""` (UI draws the genre icon), `youtubeUrl = ""` (UI hides the YouTube link for mixes), `primaryGenre = genres[0] = <slug>`. Derived from the `genres` and `channels` tables: **no new table**.
+- **Eligibility to list:** the genre has at least `MIX_MIN_CHANNELS` (default **3**) enabled `live` creator channels and at least **60** eligible videos in total. Otherwise the mix is omitted from the lineup, guide, and API (404 on its schedule).
+- **Library:** union of `eligible = 1` videos of the genre's live creator channels (primary or secondary genre membership via `channel_genres`).
+- **Scheduling:** same engine, day model, KV/D1 snapshot and spill-over rules as §6, keyed by the mix id. **Fairness:** do not let the largest catalog dominate. Build each creator's seeded shuffle, then interleave **creator-first**: each round, the creators in a seeded-shuffled order each contribute one video; never the same creator back-to-back when more than one creator has videos left; the §6.2 anti-repeat rules apply across the whole mix. Deterministic from `hash32("mix:<slug>|" + D + "|" + SCHEDULE_SALT)`.
+- **Slots carry their source:** every mix slot has `creator: { channelId, channelNumber, title }` so the Now Bar can show "From <creator>". Creator channels' slots omit `creator`.
+- **Compliance:** unchanged. Still embeds only, no overlays; the creator credit lives in the Now Bar, never on the player. Mixes do not change what any creator channel plays.
+- **Reports/errors:** `/api/report` flags the video as today (by `videoId`); `channelNumber` may be a mix number.
+- **Feature flag:** `vars.FEATURE_MIX_CHANNELS` (default `"1"` in the branch, set deliberately at merge). When `"0"` the lineup contains no mixes.
 
 ## 7. Front end & UX (Copilot, with Gemini's player module)
 
@@ -785,6 +799,7 @@ Statuses are tracked in `docs/TASKS.md`. Each task gets a branch, and DONE means
 | Date | Version | Change | By |
 |---|---|---|---|
 | 2026-12-17 | 1.0 | Initial MVP spec | Derek + Claude |
+| 2026-12-17 | 1.5 | Added genre Mix channels (D13, §6.4): derived per-genre channels with a fair, shared schedule across creators; contract gains `Channel.kind` and `Slot.creator`. | Derek + PM |
 | 2026-12-17 | 1.4 | Adopted TT-G6 early flags: RMF visibility rule and Error 153 handling in §7.5; player host `www.youtube.com`; free/ad-free guardrail for "independent value" review; creator-removal contact on `/about`. | PM |
 | 2026-12-17 | 1.3 | Launch lineup set to 75 channels with Derek's approval gate (D11); child-focused / minor-creator exclusion policy (D12). | Derek + Claude |
 | 2026-12-17 | 1.2 | Deploy via Cloudflare Workers Builds (no deploy.yml); Free plan budget (§10.5); workers.dev domain; API key steps; D8–D10. | Derek + Claude |
