@@ -56,6 +56,8 @@ function createFakePlayer(options: YTPlayerOptions): FakePlayerHarness {
         muted = false;
       }),
       isMuted: vi.fn(() => muted),
+      getVolume: vi.fn(() => 0),
+      setVolume: vi.fn(),
       getCurrentTime: vi.fn(() => harness.currentTime),
       getPlayerState: vi.fn(() => harness.ytState),
       getIframe: vi.fn(() => iframe as unknown as HTMLIFrameElement),
@@ -582,5 +584,90 @@ describe('CouchWavePlayerEngine (MVP.md §7.5)', () => {
     expect(harness.player.loadVideoById).toHaveBeenCalledTimes(1);
     expect(loadCallsBeforeReady).toBe(0);
     engine.destroy();
+  });
+
+  it('recovers immediately on -1, 3, -1 autoplay block sequence (once per load) and restores volume on Tap for sound (TT-G9)', async () => {
+    const ctx = setupEngine();
+    await ctx.mount();
+    await ctx.engine.tune(101);
+
+    const h = ctx.getHarness();
+    // Initial -1 reset on load should NOT prematurely mute
+    h.triggerState(YTPlayerState.UNSTARTED);
+    expect(h.player.mute).not.toHaveBeenCalled();
+
+    // Transient BUFFERING(3)
+    h.triggerState(YTPlayerState.BUFFERING);
+    expect(h.player.mute).not.toHaveBeenCalled();
+
+    // Drop back to UNSTARTED(-1) -> immediately mute + playVideo once and emit blocked-autoplay
+    h.triggerState(YTPlayerState.UNSTARTED);
+    expect(h.player.mute).toHaveBeenCalledTimes(1);
+    expect(h.player.playVideo).toHaveBeenCalledTimes(1);
+    expect(ctx.engine.getState().status).toBe('blocked-autoplay');
+    expect(ctx.engine.getState().muted).toBe(true);
+
+    // Extra UNSTARTED(-1) does NOT loop mute/playVideo
+    h.triggerState(YTPlayerState.UNSTARTED);
+    expect(h.player.mute).toHaveBeenCalledTimes(1);
+    expect(h.player.playVideo).toHaveBeenCalledTimes(1);
+
+    // Muted playback starts -> stays 'blocked-autoplay' so "Tap for sound" remains visible
+    h.triggerState(YTPlayerState.PLAYING);
+    expect(ctx.engine.getState().status).toBe('blocked-autoplay');
+
+    // User taps "Tap for sound" -> unMute + setVolume(100) + stays playing
+    ctx.engine.setMuted(false);
+    expect(h.player.unMute).toHaveBeenCalledTimes(1);
+    expect(h.player.setVolume).toHaveBeenCalledWith(100);
+    expect(h.player.playVideo).toHaveBeenCalledTimes(2);
+    expect(ctx.engine.getState().status).toBe('playing');
+    expect(ctx.engine.getState().muted).toBe(false);
+    ctx.engine.destroy();
+  });
+
+  it('watchdog does NOT skip BUFFERING and re-checks at bounded 1.5s / 4s / 8s (TT-G9)', async () => {
+    vi.useFakeTimers();
+    const ctx = setupEngine();
+    const mountPromise = ctx.mount();
+    await vi.advanceTimersByTimeAsync(0);
+    await mountPromise;
+
+    await ctx.engine.tune(101);
+    const h = ctx.getHarness();
+    // Stuck transiently in BUFFERING at 1.5s (no UNSTARTED yet)
+    h.triggerState(YTPlayerState.BUFFERING);
+
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(h.player.mute).toHaveBeenCalledTimes(1);
+    expect(h.player.playVideo).toHaveBeenCalledTimes(1);
+    expect(ctx.engine.getState().status).toBe('blocked-autoplay');
+
+    // Drops back to UNSTARTED before 4s -> 4s check calls playVideo once more
+    h.ytState = YTPlayerState.UNSTARTED;
+    await vi.advanceTimersByTimeAsync(2_500); // t = 4s
+    expect(h.player.playVideo).toHaveBeenCalledTimes(2);
+
+    // Still UNSTARTED at 8s -> 8s check calls playVideo one final time
+    await vi.advanceTimersByTimeAsync(4_000); // t = 8s
+    expect(h.player.playVideo).toHaveBeenCalledTimes(3);
+
+    // No further retries after 8s (bounded, no infinite loop)
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(h.player.playVideo).toHaveBeenCalledTimes(3);
+    expect(h.player.mute).toHaveBeenCalledTimes(1);
+    ctx.engine.destroy();
+  });
+
+  it('starts muted proactively when user gesture is stale and emits blocked-autoplay (TT-G9)', async () => {
+    const ctx = setupEngine({ hasUserGesture: () => false });
+    await ctx.mount();
+    await ctx.engine.tune(101);
+
+    const h = ctx.getHarness();
+    expect(h.player.mute).toHaveBeenCalled();
+    expect(ctx.engine.getState().muted).toBe(true);
+    expect(ctx.engine.getState().status).toBe('blocked-autoplay');
+    ctx.engine.destroy();
   });
 });

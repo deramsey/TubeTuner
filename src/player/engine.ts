@@ -12,7 +12,8 @@ import {
 /** Default player host per docs/youtube-compliance.md §2 (configurable). */
 export const DEFAULT_PLAYER_HOST = 'https://www.youtube.com';
 
-const DEFAULT_AUTOPLAY_TIMEOUT_MS = 1_500;
+const DEFAULT_AUTOPLAY_CHECK_DELAYS_MS = [1_500, 4_000, 8_000] as const;
+const DEFAULT_GESTURE_WINDOW_MS = 1_000;
 const DEFAULT_POLL_INTERVAL_MS = 1_000;
 /** MVP.md v1.4 §7.5: pause immediately on hidden tab by default; 30m is an upper bound only. */
 const DEFAULT_HIDDEN_PAUSE_MS = 0;
@@ -63,8 +64,12 @@ export interface PlayerEngineOptions {
   host?: string;
   /** Initial muted preference (e.g. from tt:settings.startMuted). */
   startMuted?: boolean;
-  /** Delay before treating unstarted playback as autoplay-blocked (default 1500ms). */
+  /** Delay before first autoplay-blocked watchdog check (default schedule: 1500/4000/8000ms). */
   autoplayTimeoutMs?: number;
+  /** Explicit bounded watchdog check delays in ms from load start (default [1500, 4000, 8000]). */
+  autoplayCheckDelaysMs?: readonly number[];
+  /** Override user-gesture freshness check (defaults to tracking recent pointer/key events + navigator.userActivation). */
+  hasUserGesture?: () => boolean;
   /** Interval for polling position and drift (default 1000ms). */
   pollIntervalMs?: number;
   /** Pause playback after tab stays hidden this long (default 30 min per §7.5; set 0 to pause immediately). */
@@ -116,9 +121,39 @@ function findSlotIndexAt(slots: readonly Slot[], nowMs: number): number {
   return -1;
 }
 
+let lastGlobalGestureAt = 0;
+let gestureListenersInstalled = false;
+
+function recordGlobalGesture(): void {
+  lastGlobalGestureAt = Date.now();
+}
+
+function installGlobalGestureListeners(): void {
+  if (gestureListenersInstalled || typeof window === 'undefined') return;
+  gestureListenersInstalled = true;
+  for (const type of ['pointerdown', 'keydown', 'click', 'touchstart'] as const) {
+    window.addEventListener(type, recordGlobalGesture, { capture: true, passive: true });
+  }
+}
+
+function defaultHasFreshUserGesture(): boolean {
+  if (typeof window === 'undefined') return true;
+  if (lastGlobalGestureAt > 0 && Date.now() - lastGlobalGestureAt <= DEFAULT_GESTURE_WINDOW_MS) {
+    return true;
+  }
+  const nav = typeof navigator !== 'undefined'
+    ? (navigator as Navigator & { userActivation?: { isActive?: boolean } })
+    : undefined;
+  return nav?.userActivation?.isActive === true;
+}
+
+installGlobalGestureListeners();
+
 export class CouchWavePlayerEngine implements PlayerEngine {
   private readonly host: string;
-  private readonly autoplayTimeoutMs: number;
+  private readonly autoplayCheckDelaysMs: readonly number[];
+  private readonly hasUserGestureFn: () => boolean;
+  private readonly preferredStartMuted: boolean;
   private readonly pollIntervalMs: number;
   private readonly hiddenPauseMs: number;
   private readonly requireVisibilityForAutoplay: boolean;
@@ -155,6 +190,11 @@ export class CouchWavePlayerEngine implements PlayerEngine {
   private pendingRejoinOnVisible = false;
   private isPlayerVisible = true;
   private muted: boolean;
+  private userUnmuted = false;
+  private awaitingPlaybackForLoad = false;
+  private sawBufferingForLoad = false;
+  private unstartedCountForLoad = 0;
+  private muteFallbackAttemptedForLoad = false;
 
   private autoplayTimer: ReturnType<typeof setTimeout> | null = null;
   private pollTimer: ReturnType<typeof setInterval> | null = null;
@@ -173,8 +213,18 @@ export class CouchWavePlayerEngine implements PlayerEngine {
 
   constructor(options: PlayerEngineOptions = {}) {
     this.host = options.host ?? DEFAULT_PLAYER_HOST;
-    this.muted = options.startMuted ?? false;
-    this.autoplayTimeoutMs = options.autoplayTimeoutMs ?? DEFAULT_AUTOPLAY_TIMEOUT_MS;
+    this.preferredStartMuted = options.startMuted ?? false;
+    this.muted = this.preferredStartMuted;
+    this.autoplayCheckDelaysMs = options.autoplayCheckDelaysMs
+      ? [...options.autoplayCheckDelaysMs].sort((a, b) => a - b)
+      : options.autoplayTimeoutMs !== undefined
+        ? [
+            options.autoplayTimeoutMs,
+            Math.round(options.autoplayTimeoutMs * 2.5),
+            Math.round(options.autoplayTimeoutMs * 5),
+          ]
+        : DEFAULT_AUTOPLAY_CHECK_DELAYS_MS;
+    this.hasUserGestureFn = options.hasUserGesture ?? defaultHasFreshUserGesture;
     this.pollIntervalMs = options.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS;
     this.hiddenPauseMs = Math.min(
       Math.max(0, options.hiddenPauseMs ?? DEFAULT_HIDDEN_PAUSE_MS),
@@ -459,8 +509,14 @@ export class CouchWavePlayerEngine implements PlayerEngine {
   }
 
   private pauseForHidden(): void {
+    this.awaitingPlaybackForLoad = false;
     this.clearAutoplayTimer();
-    if (this.player && (this.state.status === 'playing' || this.state.status === 'loading')) {
+    if (
+      this.player &&
+      (this.state.status === 'playing' ||
+        this.state.status === 'loading' ||
+        this.state.status === 'blocked-autoplay')
+    ) {
       this.player.pauseVideo();
       this.pendingRejoinOnVisible = true;
       this.emit({ status: 'paused' });
@@ -477,6 +533,7 @@ export class CouchWavePlayerEngine implements PlayerEngine {
 
   /** Optional helper for full-screen overlays on small viewports (MVP.md §7.3). */
   pause(): void {
+    this.awaitingPlaybackForLoad = false;
     this.clearAutoplayTimer();
     this.player?.pauseVideo();
     if (this.state.status !== 'idle' && this.state.status !== 'error') {
@@ -571,9 +628,11 @@ export class CouchWavePlayerEngine implements PlayerEngine {
     });
 
     if (this.state.videoId === slot.videoId) {
+      this.beginLoadTracking(false);
       this.player.seekTo(0, true);
       this.player.playVideo();
     } else {
+      this.beginLoadTracking(true);
       this.player.loadVideoById({ videoId: slot.videoId, startSeconds: 0 });
     }
     this.startAutoplayWatchdog();
@@ -595,18 +654,25 @@ export class CouchWavePlayerEngine implements PlayerEngine {
 
   setMuted(m: boolean): void {
     this.muted = m;
+    if (!m) {
+      this.userUnmuted = true;
+    }
+    const wasBlocked = this.state.status === 'blocked-autoplay';
     if (this.player) {
       if (m) {
         this.player.mute();
       } else {
         this.player.unMute();
-        if (this.state.status === 'blocked-autoplay') {
+        if ((this.player.getVolume?.() ?? 0) === 0) {
+          this.player.setVolume?.(100);
+        }
+        if (wasBlocked || this.player.getPlayerState() !== YTPlayerState.PLAYING) {
           this.player.playVideo();
         }
       }
     }
     const nextStatus =
-      !m && this.state.status === 'blocked-autoplay'
+      !m && wasBlocked
         ? this.player?.getPlayerState() === YTPlayerState.PLAYING
           ? 'playing'
           : 'loading'
@@ -660,6 +726,7 @@ export class CouchWavePlayerEngine implements PlayerEngine {
     }
 
     this.clearAutoplayTimer();
+    const shouldStartMuted = this.beginLoadTracking(true);
     this.emit({
       videoId: slot.videoId,
       title: slot.title,
@@ -668,7 +735,8 @@ export class CouchWavePlayerEngine implements PlayerEngine {
       position: startSeconds,
       mode,
       behindLiveSec,
-      status: 'loading',
+      status: shouldStartMuted && !this.preferredStartMuted ? 'blocked-autoplay' : 'loading',
+      muted: this.muted,
       upNext,
       ...(preserveError
         ? {}
@@ -682,24 +750,75 @@ export class CouchWavePlayerEngine implements PlayerEngine {
     this.startAutoplayWatchdog();
   }
 
-  private startAutoplayWatchdog(): void {
+  /**
+   * Resets per-load autoplay tracking. Returns true when proactively muting because
+   * the user gesture is stale (>1s) or startMuted is configured (TT-G9).
+   */
+  private beginLoadTracking(checkGesture: boolean): boolean {
+    this.awaitingPlaybackForLoad = true;
+    this.sawBufferingForLoad = false;
+    this.unstartedCountForLoad = 0;
+    this.muteFallbackAttemptedForLoad = false;
+
+    if (this.muted) return false;
+    if (this.preferredStartMuted) {
+      this.muted = true;
+      return true;
+    }
+    if (checkGesture && !this.userUnmuted && !this.hasUserGestureFn()) {
+      this.muted = true;
+      this.muteFallbackAttemptedForLoad = true;
+      return true;
+    }
+    return false;
+  }
+
+  private triggerMutedAutoplayFallback(): void {
+    if (!this.player || this.muteFallbackAttemptedForLoad) return;
+    this.muteFallbackAttemptedForLoad = true;
+    if (!this.muted) {
+      this.muted = true;
+      this.player.mute();
+    }
+    this.player.playVideo();
+    this.emit({ status: 'blocked-autoplay', muted: true });
+  }
+
+  /**
+   * Bounded watchdog at ~1.5s / 4s / 8s (no loops).
+   * Only skips when PLAYING — NOT BUFFERING — because Chrome transiently buffers
+   * before dropping back to UNSTARTED(-1) when autoplay is blocked (TT-G9).
+   */
+  private startAutoplayWatchdog(stepIndex = 0, elapsedMs = 0): void {
     this.clearAutoplayTimer();
+    const targetMs = this.autoplayCheckDelaysMs[stepIndex];
+    if (targetMs === undefined) return;
+    const delayMs = Math.max(0, targetMs - elapsedMs);
+
     this.autoplayTimer = setTimeout(() => {
-      if (this.destroyed || !this.player) return;
-      if (this.state.status !== 'loading') return;
+      if (this.destroyed || !this.player || !this.awaitingPlaybackForLoad) return;
+      if (this.state.status !== 'loading' && this.state.status !== 'blocked-autoplay') return;
 
       const ytState = this.player.getPlayerState();
-      if (ytState === YTPlayerState.PLAYING || ytState === YTPlayerState.BUFFERING) {
+      if (ytState === YTPlayerState.PLAYING) {
+        this.awaitingPlaybackForLoad = false;
+        this.clearAutoplayTimer();
         return;
       }
 
-      if (!this.muted) {
-        this.muted = true;
-        this.player.mute();
+      if (!this.muteFallbackAttemptedForLoad) {
+        this.triggerMutedAutoplayFallback();
+      } else if (ytState === YTPlayerState.UNSTARTED || ytState === YTPlayerState.CUED) {
         this.player.playVideo();
+        if (this.state.status !== 'blocked-autoplay') {
+          this.emit({ status: 'blocked-autoplay', muted: true });
+        }
       }
-      this.emit({ status: 'blocked-autoplay', muted: true });
-    }, this.autoplayTimeoutMs);
+
+      if (stepIndex + 1 < this.autoplayCheckDelaysMs.length) {
+        this.startAutoplayWatchdog(stepIndex + 1, targetMs);
+      }
+    }, delayMs);
   }
 
   private clearAutoplayTimer(): void {
@@ -715,8 +834,9 @@ export class CouchWavePlayerEngine implements PlayerEngine {
     switch (data) {
       case YTPlayerState.PLAYING:
         this.consecutiveErrors = 0;
+        this.awaitingPlaybackForLoad = false;
         this.clearAutoplayTimer();
-        // If we fell back to muted autoplay, keep muted flag true until the user taps for sound.
+        // If we fell back to muted autoplay, keep 'blocked-autoplay' until the user taps for sound.
         this.emit({
           status: this.state.status === 'blocked-autoplay' ? 'blocked-autoplay' : 'playing',
           position: this.safeCurrentTime(),
@@ -725,17 +845,22 @@ export class CouchWavePlayerEngine implements PlayerEngine {
         });
         break;
       case YTPlayerState.PAUSED:
+        this.awaitingPlaybackForLoad = false;
         this.clearAutoplayTimer();
         if (this.state.status !== 'idle' && this.state.status !== 'error') {
           this.emit({ status: 'paused', position: this.safeCurrentTime() });
         }
         break;
       case YTPlayerState.BUFFERING:
+        if (this.awaitingPlaybackForLoad) {
+          this.sawBufferingForLoad = true;
+        }
         if (this.state.status !== 'blocked-autoplay') {
           this.emit({ status: 'loading' });
         }
         break;
       case YTPlayerState.ENDED:
+        this.awaitingPlaybackForLoad = false;
         this.clearAutoplayTimer();
         if (this.state.channelNumber > 0) {
           if (!this.canAutoplayNow()) {
@@ -747,6 +872,19 @@ export class CouchWavePlayerEngine implements PlayerEngine {
         }
         break;
       case YTPlayerState.UNSTARTED:
+        if (
+          this.awaitingPlaybackForLoad &&
+          this.state.status === 'loading' &&
+          !this.muted &&
+          !this.muteFallbackAttemptedForLoad
+        ) {
+          this.unstartedCountForLoad += 1;
+          // Chrome emits -1, 3, -1 when unmuted autoplay is blocked (ignore the initial -1 reset).
+          if (this.sawBufferingForLoad || this.unstartedCountForLoad >= 2) {
+            this.triggerMutedAutoplayFallback();
+          }
+        }
+        break;
       case YTPlayerState.CUED:
       default:
         break;
@@ -755,6 +893,7 @@ export class CouchWavePlayerEngine implements PlayerEngine {
 
   private handlePlayerError(errorCode: number): void {
     if (this.destroyed) return;
+    this.awaitingPlaybackForLoad = false;
     this.clearAutoplayTimer();
 
     const failedVideoId = this.state.videoId;
@@ -854,6 +993,7 @@ export class CouchWavePlayerEngine implements PlayerEngine {
     if (this.destroyed) return;
     this.destroyed = true;
 
+    this.awaitingPlaybackForLoad = false;
     this.clearAutoplayTimer();
     this.clearHiddenPauseTimer();
 

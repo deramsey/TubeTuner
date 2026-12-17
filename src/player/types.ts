@@ -44,6 +44,8 @@ export interface YTPlayer {
   mute(): void;
   unMute(): void;
   isMuted(): boolean;
+  getVolume?(): number;
+  setVolume?(volume: number): void;
   getCurrentTime(): number;
   getPlayerState(): YTPlayerStateValue;
   getIframe?(): HTMLIFrameElement | null;
