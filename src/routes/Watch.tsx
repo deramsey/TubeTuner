@@ -23,6 +23,7 @@ export default function Watch() {
   const [guideOpen, setGuideOpen] = useState(false);
   const [barVisible, setBarVisible] = useState(true);
   const [muted, setMuted] = useState(() => readLocal('settings', { startMuted: false }).startMuted);
+  const [playerMounted, setPlayerMounted] = useState(false);
 
   const channelIndex = Math.max(0, fixtureChannels.findIndex((channel) => channel.number === selectedNumber));
   const safeIndex = channelIndex >= 0 ? channelIndex : 0;
@@ -65,7 +66,13 @@ export default function Watch() {
   // for a >=200x200 player beside/above it, fall back to the full-screen guide route.
   const toggleGuide = () => {
     if (guideOpen) { setGuideOpen(false); return; }
-    if (window.innerHeight < 640 && window.innerWidth < 1024) { navigate('/guide'); return; }
+    const wideLayout = window.innerWidth >= 1024;
+    const phoneLayout = window.innerWidth <= 767;
+    const availableWidth = window.innerWidth - (wideLayout ? 360 + 96 : 16);
+    const availableHeight = wideLayout
+      ? window.innerHeight - 204
+      : window.innerHeight * 0.62 - (phoneLayout ? 224 : 204);
+    if (availableWidth < 200 || availableHeight < 200) { navigate('/guide'); return; }
     setGuideOpen(true);
   };
 
@@ -81,6 +88,16 @@ export default function Watch() {
     return () => { if (idleTimer.current) window.clearTimeout(idleTimer.current); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedNumber]);
+
+  useEffect(() => {
+    const stage = stageRef.current?.querySelector('.player-stage');
+    if (!stage) return;
+    const updatePlayerPresence = () => setPlayerMounted(Boolean(stage.querySelector('iframe')));
+    const observer = new MutationObserver(updatePlayerPresence);
+    observer.observe(stage, { childList: true, subtree: true });
+    updatePlayerPresence();
+    return () => observer.disconnect();
+  }, [onboarded]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -106,10 +123,14 @@ export default function Watch() {
       if (event.key.toLowerCase() === 't') toggleFullscreen();
     };
     window.addEventListener('keydown', onKeyDown);
-    window.addEventListener('mousemove', wakeBar);
+    const onMouseMove = (event: MouseEvent) => {
+      if (event.target instanceof Element && event.target.closest('.player-stage')) return;
+      wakeBar();
+    };
+    window.addEventListener('mousemove', onMouseMove);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('mousemove', wakeBar);
+      window.removeEventListener('mousemove', onMouseMove);
     };
   });
 
@@ -136,7 +157,7 @@ export default function Watch() {
       <div className={`watch-stage ${barVisible ? 'bar-visible' : ''}`} ref={stageRef} data-testid="watch-stage">
         <div className="watch-stage__player">
           <div className="player-stage" data-testid="player-stage" aria-label="Video player stage">
-            {isFixtureMode() && <div className="fixture-stage-label">Fixture preview · Player engine pending</div>}
+            {isFixtureMode() && !playerMounted && <div className="fixture-stage-label">Fixture preview · Player engine pending</div>}
           </div>
         </div>
         <div className="now-bar-slot">
