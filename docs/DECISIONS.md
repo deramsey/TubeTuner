@@ -7,3 +7,5 @@
 - 2026-12-17 — Build output: client in `dist/client`, worker in `dist/tubetuner`; `wrangler deploy --dry-run` passes on the skeleton.
 - 2026-12-17 — Line endings: Windows host (CRLF warnings from git are harmless). Agents should not mass-reformat files.
 - 2026-12-17 — Launch method: agents were already running (herdr terminals t2y/t2z/t30). PM sends each its task with `hc send`; each works in `D:\CouchWave-wt\<name>` (worktree, branch `<name>/phase1`).
+- 2026-12-17 — **TT-G6 flags adopted (MVP v1.4):** (R2b) no autoplay/auto-advance while hidden or ≤50% visible; (R2c) iframe `referrerpolicy`, error 153 not a skip loop, max 3 consecutive skips; player host `www.youtube.com`. (R2a) product stays free, ad-free, no YouTube-search clone. Creator removal contact goes on `/about`.
+- 2026-12-17 — **Open for Derek:** (a) privacy/creator contact email for `[CONTACT_EMAIL]`; (b) the `workers.dev` subdomain derives from the Worker `name` (`tubetuner`). Recommend naming the deployed Worker `couchwave` before the first deploy so the URL has no "tube" (wrangler `name` only; repo/D1/KV names can stay).
