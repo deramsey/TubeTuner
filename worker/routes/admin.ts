@@ -7,6 +7,7 @@ import type { Bindings, WorkerEnv } from '../env';
 import { ApiException } from '../http';
 import { dayId, scheduleKey } from '../schedule/store';
 import { DAY_MS } from '../schedule/engine';
+import { pacificDateString } from '../youtube';
 import { jsonBody } from './body';
 
 const slug = z.string().min(1).max(64).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
@@ -27,7 +28,6 @@ const genreFields = {
   sortOrder: z.number().int().optional(),
 };
 const updateGenre = z.strictObject({ slug: slug.optional(), ...genreFields }).partial();
-const pacificDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', dateStyle: 'short' });
 
 // TT-G5 can pass YouTubeClient.resolveChannelPreview through this interface.
 export interface ResolvedChannel {
@@ -37,6 +37,8 @@ export interface ResolvedChannel {
   avatarUrl: string;
   uploadsPlaylistId: string;
   madeForKids: boolean;
+  sampleChecked?: number;
+  sampleMadeForKids?: number;
 }
 export type ChannelResolver = (input: string, bindings: Bindings) => Promise<ResolvedChannel>;
 
@@ -80,7 +82,9 @@ export function createAdminRoutes(resolveChannel?: ChannelResolver) {
     const { input } = await jsonBody(c, z.strictObject({ input: z.string().trim().min(1).max(2048) }));
     if (!resolveChannel) throw new ApiException(503, 'RESOLVER_UNAVAILABLE', 'Channel resolution is unavailable');
     const preview = await resolveChannel(input, c.env);
-    if (preview.madeForKids) throw new ApiException(422, 'KIDS_CHANNEL', 'This channel is marked made for kids');
+    if (preview.madeForKids || (preview.sampleMadeForKids ?? 0) > (preview.sampleChecked ?? 0) / 2) {
+      throw new ApiException(422, 'KIDS_CHANNEL', 'This channel is marked made for kids or has a majority of kids videos');
+    }
     await c.env.DB.prepare(`
       INSERT INTO channel_previews (channel_id, title, handle, avatar_url, uploads_playlist_id, expires_at)
       VALUES (?, ?, ?, ?, ?, ?)
@@ -209,8 +213,7 @@ export function createAdminRoutes(resolveChannel?: ChannelResolver) {
 
   admin.get('/ingest', async (c) => {
     const db = c.env.DB;
-    const parts = new Map(pacificDate.formatToParts().map(({ type, value }) => [type, value]));
-    const day = `${parts.get('year')}-${parts.get('month')}-${parts.get('day')}`;
+    const day = pacificDateString();
     const [log, quota, videos] = await Promise.all([
       db.prepare(`SELECT id, at, channel_id AS channelId, job, units, ok, message
         FROM ingest_log ORDER BY id DESC LIMIT 100`).all(),

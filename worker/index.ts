@@ -2,10 +2,11 @@ import { WorkerEntrypoint } from 'cloudflare:workers';
 import { Hono } from 'hono';
 import type { Bindings, WorkerEnv } from './env';
 import { ApiException, errorResponse, securityHeaders } from './http';
+import { resolveYouTubeChannel } from './admin-resolver';
 import { createAdminRoutes } from './routes/admin';
 import { reportRoutes } from './routes/report';
 import { publicRoutes } from './routes/public';
-import { prewarmSchedules } from './schedule/store';
+import { prewarmSchedules, scheduleWindow } from './schedule/store';
 
 const app = new Hono<WorkerEnv>();
 app.use('*', async (c, next) => {
@@ -25,15 +26,19 @@ app.get('/api/time', (c) => {
 
 app.route('/api', publicRoutes);
 app.route('/api', reportRoutes);
-app.route('/api/admin', createAdminRoutes());
+app.route('/api/admin', createAdminRoutes(resolveYouTubeChannel));
 
-export class SchedulePrewarmer extends WorkerEntrypoint<Bindings> {
+export class ScheduleWorker extends WorkerEntrypoint<Bindings> {
+  async window(ids: string[], from: number, to: number, now: number) {
+    return scheduleWindow(this.env, ids, from, to, now);
+  }
+
   async run(ids: string[], scheduledTime: number) {
     await prewarmSchedules(this.env, ids, scheduledTime);
   }
 }
 
-type CronContext = ExecutionContext & { exports: { SchedulePrewarmer: Pick<SchedulePrewarmer, 'run'> } };
+type CronContext = ExecutionContext & { exports: { ScheduleWorker: Pick<ScheduleWorker, 'run' | 'window'> } };
 
 export default {
   fetch: app.fetch,
@@ -57,7 +62,7 @@ export default {
         const batchSize = Math.max(10, Math.ceil(ids.length / 30));
         const jobs: Promise<void>[] = [];
         for (let i = 0; i < ids.length; i += batchSize) {
-          jobs.push(ctx.exports.SchedulePrewarmer.run(ids.slice(i, i + batchSize), controller.scheduledTime));
+          jobs.push(ctx.exports.ScheduleWorker.run(ids.slice(i, i + batchSize), controller.scheduledTime));
         }
         await Promise.all(jobs);
         return;

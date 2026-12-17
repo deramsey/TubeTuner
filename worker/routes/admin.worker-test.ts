@@ -5,6 +5,8 @@ import { beforeAll, expect, test, vi } from 'vitest';
 import { issueSession, SESSION_SECONDS, tokensMatch, verifySession } from '../auth/session';
 import type { Bindings } from '../env';
 import { createAdminRoutes } from './admin';
+import { resolveYouTubeChannel } from '../admin-resolver';
+import { FIXTURE_CHANNEL_RESPONSE, FIXTURE_PLAYLIST_PAGE_1, FIXTURE_VIDEOS_RESPONSE } from '../youtube/fixtures';
 
 const bindings = env as typeof env & Bindings & { TEST_MIGRATIONS: D1Migration[] };
 const origin = 'https://admin.example.test';
@@ -18,7 +20,7 @@ function request(path: string, method = 'GET', options: { body?: unknown; cookie
   if (options.origin) headers.set('Origin', options.origin);
   if (options.body) headers.set('Content-Type', 'application/json');
   return new Request(origin + '/api/admin' + path, {
-    method, headers, body: options.body && JSON.stringify(options.body) || undefined,
+    method, headers, body: options.body === undefined ? undefined : JSON.stringify(options.body),
   });
 }
 
@@ -127,4 +129,25 @@ test('limits reports per IP, checks channel membership, and increments only acce
   expect((await post(301, '192.0.2.2')).status).toBe(204);
   const count = await bindings.DB.prepare('SELECT report_count FROM videos WHERE id = ?').bind(videoId).first('report_count');
   expect(count).toBe(10);
+});
+
+test('resolves a handle through the real quota-metered client using YouTube fixtures', async () => {
+  const cookie = (await login()).split(';')[0];
+  const upstream = vi.fn<typeof fetch>(async (input) => {
+    const endpoint = new URL(String(input)).pathname.split('/').at(-1);
+    if (endpoint === 'channels') return Response.json(FIXTURE_CHANNEL_RESPONSE);
+    if (endpoint === 'playlistItems') return Response.json(FIXTURE_PLAYLIST_PAGE_1);
+    if (endpoint === 'videos') return Response.json(FIXTURE_VIDEOS_RESPONSE);
+    throw new Error('Unexpected endpoint');
+  });
+  const previewRoutes = createAdminRoutes((input, config) => resolveYouTubeChannel(input, config, upstream));
+  const response = await previewRoutes.fetch(new Request(origin + '/channels/resolve', {
+    method: 'POST', headers: { cookie, Origin: origin, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ input: '@veritasium' }),
+  }), { ...bindings, YOUTUBE_API_KEY: 'fixture-key' });
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({ sampleChecked: expect.any(Number), sampleEligible: expect.any(Number) });
+  expect(upstream).toHaveBeenCalledTimes(3);
+  expect(await bindings.DB.prepare('SELECT SUM(units) AS units FROM quota_ledger').first('units')).toBe(3);
+  expect(await bindings.DB.prepare("SELECT COUNT(*) AS count FROM ingest_log WHERE job = 'resolve'").first('count')).toBe(3);
 });

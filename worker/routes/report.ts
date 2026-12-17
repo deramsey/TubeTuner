@@ -7,7 +7,7 @@ import { jsonBody } from './body';
 const payload = z.strictObject({
   videoId: z.string().regex(/^[A-Za-z0-9_-]{11}$/),
   channelNumber: z.number().int().positive(),
-  errorCode: z.number().int().refine((code) => [2, 5, 100, 101, 150, 153].includes(code)),
+  errorCode: z.number().int().refine((code) => [2, 5, 100, 101, 150].includes(code)),
 });
 const WINDOW_MS = 60_000;
 const LIMIT = 10;

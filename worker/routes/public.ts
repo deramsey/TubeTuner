@@ -6,6 +6,7 @@ import type { WorkerEnv } from '../env';
 import { ApiException } from '../http';
 import { DAY_MS, hash32 } from '../schedule/engine';
 import { scheduleWindow } from '../schedule/store';
+import type { ScheduleWorker } from '../index';
 
 const HOUR = DAY_MS / 24;
 
@@ -30,6 +31,17 @@ function numberParam(value: string) {
   return num;
 }
 
+async function readSchedules(c: Context<WorkerEnv>, ids: string[], from: number, to: number, now = Date.now()) {
+  const batchSize = Math.max(12, Math.ceil(ids.length / 30));
+  if (ids.length <= batchSize) return scheduleWindow(c.env, ids, from, to, now);
+  const ctx = c.executionCtx as ExecutionContext & { exports: { ScheduleWorker: Pick<ScheduleWorker, 'window'> } };
+  const jobs: ReturnType<typeof scheduleWindow>[] = [];
+  for (let i = 0; i < ids.length; i += batchSize) {
+    jobs.push(ctx.exports.ScheduleWorker.window(ids.slice(i, i + batchSize), from, to, now));
+  }
+  return new Map((await Promise.all(jobs)).flatMap((slots) => [...slots]));
+}
+
 async function cached<T>(c: Context<WorkerEnv>, ttl: number, load: () => Promise<T>) {
   const revision = await c.env.DB.prepare('SELECT revision FROM lineup_revision WHERE id = 1').first<number>('revision');
   const url = new URL(c.req.url);
@@ -37,7 +49,7 @@ async function cached<T>(c: Context<WorkerEnv>, ttl: number, load: () => Promise
   const key = new Request(url);
   const hit = await caches.default.match(key);
   if (hit) return hit;
-  const response = Response.json(await load(), { headers: { 'Cache-Control': `public, max-age=${ttl}` } });
+  const response = Response.json(await load(), { headers: { 'Cache-Control': `public, max-age=0, s-maxage=${ttl}` } });
   c.executionCtx.waitUntil(caches.default.put(key, response.clone()).catch(() => {
     console.warn('Public response cache write failed', new URL(key.url).pathname);
   }));
@@ -57,7 +69,7 @@ publicRoutes.get('/channels/:number/schedule', (c) => {
   return cached<ScheduleResponse>(c, 60, async () => {
     const [channel] = await liveChannels(c.env.DB, { numbers: [number] });
     if (!channel) throw new ApiException(404, 'CHANNEL_NOT_FOUND', 'Live channel not found');
-    const slots = await scheduleWindow(c.env, [channel.id], from, to);
+    const slots = await readSchedules(c, [channel.id], from, to);
     return { channel, slots: slots.get(channel.id)! };
   });
 });
@@ -67,7 +79,7 @@ publicRoutes.get('/guide', (c) => {
   const genre = c.req.query('genre') || undefined;
   return cached<GuideResponse>(c, 60, async () => {
     const channels = await liveChannels(c.env.DB, { genre });
-    const slots = await scheduleWindow(c.env, channels.map((channel) => channel.id), from, to);
+    const slots = await readSchedules(c, channels.map((channel) => channel.id), from, to);
     return { rows: channels.map((channel) => ({ channelNumber: channel.number, slots: slots.get(channel.id)! })) };
   });
 });
@@ -81,7 +93,7 @@ publicRoutes.get('/now', (c) => {
   return cached<NowNext[]>(c, 30, async () => {
     const now = Date.now();
     const channels = await liveChannels(c.env.DB, { numbers });
-    const slots = await scheduleWindow(c.env, channels.map((channel) => channel.id), now, now + 4 * HOUR, now);
+    const slots = await readSchedules(c, channels.map((channel) => channel.id), now, now + 4 * HOUR, now);
     const result: NowNext[] = [];
     for (const channel of channels) {
       const timeline = slots.get(channel.id)!;
