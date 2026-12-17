@@ -17,13 +17,8 @@
 		{
 			"binding": "DB",
 			"database_name": "tubetuner",
-			"database_id": "REPLACE_WITH_D1_ID",
+			"database_id": "7d3cf68b-5cea-4279-b3c8-3d21a0746a5b",
 			"migrations_dir": "migrations"
-		},
-		{
-			"binding": "tubetuner",
-			"database_name": "tubetuner",
-			"database_id": "7d3cf68b-5cea-4279-b3c8-3d21a0746a5b"
 		}
 	],
 	"kv_namespaces": [
