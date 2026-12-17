@@ -1,0 +1,82 @@
+[
+  {
+    "slug": "science",
+    "name": "Science & Nature",
+    "number_block": 100,
+    "color": "#22D3EE",
+    "icon": "atom",
+    "sort_order": 1
+  },
+  {
+    "slug": "tech",
+    "name": "Tech & Code",
+    "number_block": 200,
+    "color": "#7C5CFF",
+    "icon": "cpu",
+    "sort_order": 2
+  },
+  {
+    "slug": "gaming",
+    "name": "Gaming",
+    "number_block": 300,
+    "color": "#A855F7",
+    "icon": "gamepad-2",
+    "sort_order": 3
+  },
+  {
+    "slug": "comedy",
+    "name": "Comedy & Variety",
+    "number_block": 400,
+    "color": "#F59E0B",
+    "icon": "laugh",
+    "sort_order": 4
+  },
+  {
+    "slug": "food",
+    "name": "Food & Cooking",
+    "number_block": 500,
+    "color": "#FB923C",
+    "icon": "utensils",
+    "sort_order": 5
+  },
+  {
+    "slug": "outdoors",
+    "name": "Travel & Outdoors",
+    "number_block": 600,
+    "color": "#10B981",
+    "icon": "compass",
+    "sort_order": 6
+  },
+  {
+    "slug": "makers",
+    "name": "DIY & Makers",
+    "number_block": 700,
+    "color": "#EAB308",
+    "icon": "hammer",
+    "sort_order": 7
+  },
+  {
+    "slug": "history",
+    "name": "History & Docs",
+    "number_block": 800,
+    "color": "#38BDF8",
+    "icon": "landmark",
+    "sort_order": 8
+  },
+  {
+    "slug": "autos",
+    "name": "Autos & Machines",
+    "number_block": 900,
+    "color": "#14B8A6",
+    "icon": "car",
+    "sort_order": 9
+  },
+  {
+    "slug": "art-music",
+    "name": "Art & Music",
+    "number_block": 1000,
+    "color": "#F472B6",
+    "icon": "palette",
+    "sort_order": 10
+  }
+]
