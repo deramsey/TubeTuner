@@ -1,18 +1,21 @@
 import type { ChannelStatus } from '../../shared/contract';
 import {
   classify,
+  D1QuotaLedger,
   QuotaExceededError,
   redactApiKey,
   YouTubeApiError,
-  type YouTubeClient,
+  YouTubeClient,
   type YouTubeVideo,
 } from '../youtube';
 import { MS_PER_DAY, resolveIngestConfig, type IngestConfig, type IngestEnvVars } from './config';
 import {
+  bumpLineupRevision,
   countChannelVideos,
   countEligibleVideos,
   deleteExpiredVideos,
   deleteVideosByIds,
+  dequeueRefreshRequest,
   findExistingVideoIds,
   getChannelRow,
   recomputeChannelStatus,
@@ -221,6 +224,14 @@ export async function ingestChannel(
       now,
     });
 
+    if (nextStatus !== channel.status && (nextStatus === 'live' || channel.status === 'live')) {
+      await bumpLineupRevision(db);
+    }
+
+    if (completed && (job === 'manual_refresh' || channel.refresh_requested_at != null)) {
+      await dequeueRefreshRequest(db, channel.id);
+    }
+
     await writeIngestLog(db, {
       at: now,
       channelId: channel.id,
@@ -325,7 +336,8 @@ export async function ingestTick(
   let quotaExhausted = false;
 
   for (const channel of channels) {
-    const result = await ingestChannel(db, client, channel, config, 'ingest');
+    const job = channel.refresh_requested_at != null ? 'manual_refresh' : 'ingest';
+    const result = await ingestChannel(db, client, channel, config, job);
     channelsProcessed.push(result);
     totalUnitsUsed += result.unitsUsed;
     if (result.quotaExhausted) {
@@ -476,4 +488,45 @@ export async function refreshTick(
     quotaExhausted,
     error: errorMessage,
   };
+}
+
+export interface ScheduledIngestEnv extends IngestEnvVars {
+  DB: D1Database;
+  YOUTUBE_API_KEY?: string;
+}
+
+/** Convenience entry for `worker/index.ts` cron `*\/10 * * * *`. */
+export async function runScheduledIngest(
+  env: ScheduledIngestEnv,
+  fetchFn: typeof fetch = fetch,
+): Promise<IngestTickResult | null> {
+  if (!env.YOUTUBE_API_KEY) {
+    console.warn('Skipping ingestTick: YOUTUBE_API_KEY is not configured');
+    return null;
+  }
+  const config = resolveIngestConfig(env);
+  const client = new YouTubeClient({
+    apiKey: env.YOUTUBE_API_KEY,
+    quota: new D1QuotaLedger(env.DB, config.dailyQuotaStop),
+    fetchFn,
+  });
+  return ingestTick(env.DB, client, config);
+}
+
+/** Convenience entry for `worker/index.ts` cron `30 3 * * *`. */
+export async function runScheduledRefresh(
+  env: ScheduledIngestEnv,
+  fetchFn: typeof fetch = fetch,
+): Promise<RefreshTickResult | null> {
+  if (!env.YOUTUBE_API_KEY) {
+    console.warn('Skipping refreshTick: YOUTUBE_API_KEY is not configured');
+    return null;
+  }
+  const config = resolveIngestConfig(env);
+  const client = new YouTubeClient({
+    apiKey: env.YOUTUBE_API_KEY,
+    quota: new D1QuotaLedger(env.DB, config.dailyQuotaStop),
+    fetchFn,
+  });
+  return refreshTick(env.DB, client, config);
 }

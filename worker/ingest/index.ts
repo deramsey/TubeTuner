@@ -5,8 +5,10 @@ export {
   type IngestEnvVars,
 } from './config';
 export {
+  bumpLineupRevision,
   countChannelVideos,
   countEligibleVideos,
+  dequeueRefreshRequest,
   getChannelRow,
   recomputeChannelStatus,
   selectStaleChannels,
@@ -19,7 +21,10 @@ export {
   ingestChannel,
   ingestTick,
   refreshTick,
+  runScheduledIngest,
+  runScheduledRefresh,
   type ChannelIngestResult,
   type IngestTickResult,
   type RefreshTickResult,
+  type ScheduledIngestEnv,
 } from './ingest';

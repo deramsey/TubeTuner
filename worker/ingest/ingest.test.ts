@@ -37,6 +37,12 @@ CREATE TABLE ingest_log (
   job TEXT NOT NULL, units INTEGER NOT NULL DEFAULT 0, ok INTEGER NOT NULL, message TEXT
 );
 CREATE TABLE quota_ledger ( day TEXT PRIMARY KEY, units INTEGER NOT NULL DEFAULT 0 );
+CREATE TABLE lineup_revision ( id INTEGER PRIMARY KEY CHECK (id = 1), revision INTEGER NOT NULL DEFAULT 0 );
+INSERT INTO lineup_revision (id) VALUES (1);
+CREATE TABLE channel_refresh_requests (
+  channel_id TEXT PRIMARY KEY REFERENCES channels(id) ON DELETE CASCADE,
+  requested_at INTEGER NOT NULL
+);
 `;
 
 function createSqliteD1(): { db: D1Database; raw: DatabaseSync } {
@@ -370,5 +376,49 @@ describe('worker/ingest (TT-G3)', () => {
     const ch = await getChannelRow(db, chId);
     expect(ch?.eligible_count).toBe(0);
     expect(ch?.status).toBe('insufficient');
+  });
+
+  it('prioritizes and dequeues channel_refresh_requests on completion and bumps lineup_revision', async () => {
+    const { db, raw } = createSqliteD1();
+    const pendingId = 'UC0000000000000000000201';
+    const queuedId = 'UC0000000000000000000202';
+    // pendingId has never been ingested; queuedId was ingested recently, yet has a manual refresh request
+    seedChannel(raw, pendingId, 201, BASE_NOW - 10 * MS_PER_DAY, null);
+    seedChannel(raw, queuedId, 202, BASE_NOW - 10 * MS_PER_DAY, BASE_NOW - 1_000);
+    raw
+      .prepare('INSERT INTO channel_refresh_requests (channel_id, requested_at) VALUES (?, ?)')
+      .run(queuedId, BASE_NOW - 500);
+
+    const fetchFn = vi.fn<typeof fetch>(async (input) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith('/playlistItems')) {
+        return jsonResponse({
+          items: [{ id: '1', contentDetails: { videoId: 'fresh1', videoPublishedAt: new Date(BASE_NOW).toISOString() } }],
+        });
+      }
+      return jsonResponse({
+        items: [makeRawVideo({ id: 'fresh1', snippet: { channelId: queuedId, title: 'Fresh', liveBroadcastContent: 'none' } })],
+      });
+    });
+
+    const client = new YouTubeClient({ apiKey: 'k', fetchFn });
+    const config = resolveIngestConfig({}, { batchSize: 1, minEligibleVideos: 1, now: () => BASE_NOW });
+    const res = await ingestTick(db, client, config);
+
+    expect(res.channelsProcessed.map((c) => c.channelId)).toEqual([queuedId]);
+    expect(res.channelsProcessed[0]?.status).toBe('live');
+
+    const remainingQueue = raw.prepare('SELECT channel_id FROM channel_refresh_requests').all();
+    expect(remainingQueue).toEqual([]);
+
+    const log = raw.prepare('SELECT job, channel_id, ok FROM ingest_log ORDER BY id DESC LIMIT 1').get() as {
+      job: string;
+      channel_id: string;
+      ok: number;
+    };
+    expect(log).toEqual({ job: 'manual_refresh', channel_id: queuedId, ok: 1 });
+
+    const rev = raw.prepare('SELECT revision FROM lineup_revision WHERE id = 1').get() as { revision: number };
+    expect(rev.revision).toBe(1);
   });
 });
