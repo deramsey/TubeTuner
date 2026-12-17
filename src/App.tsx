@@ -3,6 +3,8 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppShell } from './app/AppShell';
 
 const DevComponents = lazy(() => import('./routes/DevComponents'));
+const Watch = lazy(() => import('./routes/Watch'));
+const Guide = lazy(() => import('./routes/Guide'));
 
 function Placeholder({ title }: { title: string }) {
   return <section className="placeholder"><h1>{title}</h1><p>Foundation route ready for the next phase.</p></section>;
@@ -20,9 +22,9 @@ export default function App() {
       <AppShell>
         <Suspense fallback={<div className="route-loading" role="status">Loading…</div>}>
           <Routes>
-            <Route path="/" element={<Placeholder title="Watch" />} />
-            <Route path="/c/:number" element={<Placeholder title="Watch" />} />
-            <Route path="/guide" element={<Placeholder title="Guide" />} />
+            <Route path="/" element={<Watch />} />
+            <Route path="/c/:number" element={<Watch />} />
+            <Route path="/guide" element={<Guide />} />
             <Route path="/browse" element={<Placeholder title="Browse" />} />
             <Route path="/channel/:number" element={<Placeholder title="Channel" />} />
             <Route path="/about" element={<Placeholder title="About" />} />
