@@ -1,0 +1,419 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { ReportRequest, ScheduleResponse } from '../../shared/contract';
+import { ServerClock } from './clock';
+import { createPlayerEngine, type PlaybackState, type PlayerEngineOptions } from './engine';
+import { YTPlayerState, type YTPlayer, type YTPlayerOptions, type YTPlayerStateValue } from './types';
+
+interface FakeIframe {
+  attrs: Map<string, string>;
+  getAttribute(name: string): string | null;
+  setAttribute(name: string, value: string): void;
+}
+
+interface FakePlayerHarness {
+  player: YTPlayer;
+  options: YTPlayerOptions;
+  iframe: FakeIframe;
+  currentTime: number;
+  ytState: YTPlayerStateValue;
+  triggerReady(): void;
+  triggerState(state: YTPlayerStateValue): void;
+  triggerError(code: number): void;
+}
+
+function createFakePlayer(options: YTPlayerOptions): FakePlayerHarness {
+  let muted = false;
+  const attrs = new Map<string, string>();
+  const iframe: FakeIframe = {
+    attrs,
+    getAttribute: (name) => attrs.get(name) ?? null,
+    setAttribute: (name, value) => {
+      attrs.set(name, value);
+    },
+  };
+
+  const harness: FakePlayerHarness = {
+    options,
+    iframe,
+    currentTime: 0,
+    ytState: YTPlayerState.UNSTARTED,
+    player: {
+      loadVideoById: vi.fn((opts) => {
+        harness.currentTime = opts.startSeconds ?? 0;
+        harness.ytState = YTPlayerState.UNSTARTED;
+      }),
+      playVideo: vi.fn(),
+      pauseVideo: vi.fn(() => {
+        harness.ytState = YTPlayerState.PAUSED;
+      }),
+      seekTo: vi.fn((sec) => {
+        harness.currentTime = sec;
+      }),
+      mute: vi.fn(() => {
+        muted = true;
+      }),
+      unMute: vi.fn(() => {
+        muted = false;
+      }),
+      isMuted: vi.fn(() => muted),
+      getCurrentTime: vi.fn(() => harness.currentTime),
+      getPlayerState: vi.fn(() => harness.ytState),
+      getIframe: vi.fn(() => iframe as unknown as HTMLIFrameElement),
+      destroy: vi.fn(),
+    },
+    triggerReady() {
+      options.events?.onReady?.({ target: harness.player });
+    },
+    triggerState(state) {
+      harness.ytState = state;
+      options.events?.onStateChange?.({ target: harness.player, data: state });
+    },
+    triggerError(code) {
+      options.events?.onError?.({ target: harness.player, data: code });
+    },
+  };
+
+  return harness;
+}
+
+function makeSchedule(channelNumber: number, baseMs: number): ScheduleResponse {
+  return {
+    channel: {
+      id: `UC${String(channelNumber).padStart(22, '0')}`,
+      number: channelNumber,
+      title: `Channel ${channelNumber}`,
+      avatarUrl: 'https://yt3.ggpht.com/avatar.jpg',
+      primaryGenre: 'science',
+      genres: ['science'],
+      youtubeUrl: `https://www.youtube.com/channel/UC${String(channelNumber).padStart(22, '0')}`,
+    },
+    slots: [
+      {
+        videoId: `vid_${channelNumber}_1`,
+        title: `Episode 1 (${channelNumber})`,
+        thumbnailUrl: 'https://i.ytimg.com/vi/1/hqdefault.jpg',
+        start: baseMs,
+        end: baseMs + 600_000, // 10 min
+      },
+      {
+        videoId: `vid_${channelNumber}_2`,
+        title: `Episode 2 (${channelNumber})`,
+        thumbnailUrl: 'https://i.ytimg.com/vi/2/hqdefault.jpg',
+        start: baseMs + 600_000,
+        end: baseMs + 1_200_000,
+      },
+      {
+        videoId: `vid_${channelNumber}_3`,
+        title: `Episode 3 (${channelNumber})`,
+        thumbnailUrl: 'https://i.ytimg.com/vi/3/hqdefault.jpg',
+        start: baseMs + 1_200_000,
+        end: baseMs + 1_800_000,
+      },
+    ],
+  };
+}
+
+function setupEngine(overrides: Partial<PlayerEngineOptions> & { initialNow?: number } = {}) {
+  const baseMs = 1_700_000_000_000;
+  let now = overrides.initialNow ?? baseMs + 120_000; // 2 min into slot 1
+  const clock = new ServerClock({
+    nowFn: () => now,
+    perfNowFn: () => 0,
+    fetchFn: async () => new Response(JSON.stringify({ now }), { status: 200 }),
+  });
+
+  let harness!: FakePlayerHarness;
+  const reports: ReportRequest[] = [];
+  const toasts: string[] = [];
+  const states: PlaybackState[] = [];
+
+  const engine = createPlayerEngine({
+    clock,
+    origin: 'https://couchwave.example',
+    fetchSchedule: async (channelNumber) => makeSchedule(channelNumber, baseMs),
+    reportError: async (payload) => {
+      reports.push(payload);
+    },
+    onToast: (msg) => toasts.push(msg),
+    createPlayer: (_el, opts) => {
+      harness = createFakePlayer(opts);
+      queueMicrotask(() => harness.triggerReady());
+      return harness.player;
+    },
+    ...overrides,
+  });
+
+  engine.subscribe((s) => states.push(s));
+
+  return {
+    baseMs,
+    engine,
+    clock,
+    reports,
+    toasts,
+    states,
+    getHarness: () => harness,
+    setNow: (next: number) => {
+      now = next;
+    },
+    advanceNow: (deltaMs: number) => {
+      now += deltaMs;
+    },
+    mount: () => engine.mount({} as HTMLElement),
+  };
+}
+
+describe('CouchWavePlayerEngine (MVP.md §7.5)', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('mounts a single player with compliant params and iframe referrerpolicy', async () => {
+    const ctx = setupEngine();
+    await ctx.mount();
+
+    const { options, iframe } = ctx.getHarness();
+    expect(options.host).toBe('https://www.youtube.com');
+    expect(options.playerVars).toMatchObject({
+      playsinline: 1,
+      rel: 0,
+      controls: 1,
+      enablejsapi: 1,
+      iv_load_policy: 3,
+      origin: 'https://couchwave.example',
+    });
+    expect(iframe.getAttribute('referrerpolicy')).toBe('strict-origin-when-cross-origin');
+    expect(iframe.getAttribute('allow')).toContain('autoplay');
+    expect(iframe.getAttribute('allow')).toContain('fullscreen');
+    ctx.engine.destroy();
+  });
+
+  it('tunes live at the exact server-time offset and exposes upNext', async () => {
+    const ctx = setupEngine();
+    await ctx.mount();
+    await ctx.engine.tune(101);
+
+    const { player } = ctx.getHarness();
+    expect(player.loadVideoById).toHaveBeenCalledWith({
+      videoId: 'vid_101_1',
+      startSeconds: 120,
+    });
+
+    ctx.getHarness().triggerState(YTPlayerState.PLAYING);
+    const state = ctx.engine.getState();
+    expect(state.channelNumber).toBe(101);
+    expect(state.videoId).toBe('vid_101_1');
+    expect(state.mode).toBe('live');
+    expect(state.status).toBe('playing');
+    expect(state.upNext).toEqual({
+      videoId: 'vid_101_2',
+      title: 'Episode 2 (101)',
+      start: ctx.baseMs + 600_000,
+    });
+    ctx.engine.destroy();
+  });
+
+  it('ignores stale schedule responses when tuning rapidly', async () => {
+    let resolveFirst!: (res: ScheduleResponse) => void;
+    const baseMs = 1_700_000_000_000;
+    const ctx = setupEngine({
+      initialNow: baseMs + 60_000,
+      fetchSchedule: (ch) => {
+        if (ch === 101) {
+          return new Promise<ScheduleResponse>((resolve) => {
+            resolveFirst = resolve;
+          });
+        }
+        return Promise.resolve(makeSchedule(ch, baseMs));
+      },
+    });
+    await ctx.mount();
+    await ctx.clock.sync();
+
+    const p1 = ctx.engine.tune(101);
+    const p2 = ctx.engine.tune(202);
+    await p2;
+    resolveFirst(makeSchedule(101, baseMs));
+    await p1;
+
+    expect(ctx.engine.getState().channelNumber).toBe(202);
+    expect(ctx.engine.getState().videoId).toBe('vid_202_1');
+    ctx.engine.destroy();
+  });
+
+  it('supports startOver, goLive, and rejoins live on ENDED', async () => {
+    const ctx = setupEngine();
+    await ctx.mount();
+    await ctx.engine.tune(101);
+    ctx.getHarness().triggerState(YTPlayerState.PLAYING);
+
+    ctx.engine.startOver();
+    expect(ctx.getHarness().player.seekTo).toHaveBeenCalledWith(0, true);
+    expect(ctx.engine.getState().mode).toBe('startover');
+    expect(ctx.engine.getState().behindLiveSec).toBe(120);
+
+    // Move clock into slot 2 (10m30s from base) and simulate video ending
+    ctx.setNow(ctx.baseMs + 630_000);
+    ctx.getHarness().triggerState(YTPlayerState.ENDED);
+
+    expect(ctx.getHarness().player.loadVideoById).toHaveBeenLastCalledWith({
+      videoId: 'vid_101_2',
+      startSeconds: 30,
+    });
+    expect(ctx.engine.getState().mode).toBe('live');
+
+    // Back to live mid-slot
+    ctx.advanceNow(45_000);
+    ctx.engine.goLive();
+    expect(ctx.getHarness().player.loadVideoById).toHaveBeenLastCalledWith({
+      videoId: 'vid_101_2',
+      startSeconds: 75,
+    });
+    ctx.engine.destroy();
+  });
+
+  it('tracks drift behind live without seeking mid-video', async () => {
+    vi.useFakeTimers();
+    const ctx = setupEngine({ pollIntervalMs: 1_000 });
+    const mountPromise = ctx.mount();
+    await vi.advanceTimersByTimeAsync(0);
+    await mountPromise;
+
+    await ctx.engine.tune(101);
+    ctx.getHarness().triggerState(YTPlayerState.PLAYING);
+    const loadCallsBefore = vi.mocked(ctx.getHarness().player.loadVideoById).mock.calls.length;
+
+    // Server advances 35s, player stalls at 120s
+    ctx.advanceNow(35_000);
+    await vi.advanceTimersByTimeAsync(1_000);
+
+    expect(ctx.engine.getState().behindLiveSec).toBe(35);
+    expect(vi.mocked(ctx.getHarness().player.loadVideoById).mock.calls.length).toBe(loadCallsBefore);
+    expect(ctx.getHarness().player.seekTo).not.toHaveBeenCalled();
+    ctx.engine.destroy();
+  });
+
+  it('reports skippable errors (100/101/150) and advances to the next slot at 0s', async () => {
+    const ctx = setupEngine();
+    await ctx.mount();
+    await ctx.engine.tune(101);
+
+    ctx.getHarness().triggerError(150);
+    expect(ctx.reports).toEqual([{ videoId: 'vid_101_1', channelNumber: 101, errorCode: 150 }]);
+    expect(ctx.toasts).toEqual(['Skipped an unavailable video']);
+    expect(ctx.getHarness().player.loadVideoById).toHaveBeenLastCalledWith({
+      videoId: 'vid_101_2',
+      startSeconds: 0,
+    });
+    ctx.engine.destroy();
+  });
+
+  it('stops skipping after maxConsecutiveErrors to avoid infinite loops', async () => {
+    const ctx = setupEngine({ maxConsecutiveErrors: 2 });
+    await ctx.mount();
+    await ctx.engine.tune(101);
+
+    ctx.getHarness().triggerError(101);
+    expect(ctx.engine.getState().videoId).toBe('vid_101_2');
+    ctx.getHarness().triggerError(101);
+    expect(ctx.engine.getState().status).toBe('error');
+    expect(ctx.engine.getState().errorCode).toBe(101);
+    ctx.engine.destroy();
+  });
+
+  it('handles Error 153 (Referer config error) without skipping to the next slot', async () => {
+    const ctx = setupEngine();
+    await ctx.mount();
+    await ctx.engine.tune(101);
+    const loadCalls = vi.mocked(ctx.getHarness().player.loadVideoById).mock.calls.length;
+
+    ctx.getHarness().triggerError(153);
+    expect(ctx.reports).toEqual([{ videoId: 'vid_101_1', channelNumber: 101, errorCode: 153 }]);
+    expect(ctx.engine.getState().status).toBe('error');
+    expect(ctx.engine.getState().errorCode).toBe(153);
+    expect(vi.mocked(ctx.getHarness().player.loadVideoById).mock.calls.length).toBe(loadCalls);
+    ctx.engine.destroy();
+  });
+
+  it('falls back to muted autoplay after 1.5s if playback stays unstarted', async () => {
+    vi.useFakeTimers();
+    const ctx = setupEngine({ autoplayTimeoutMs: 1_500 });
+    const mountPromise = ctx.mount();
+    await vi.advanceTimersByTimeAsync(0);
+    await mountPromise;
+
+    await ctx.engine.tune(101);
+    expect(ctx.engine.getState().status).toBe('loading');
+
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(ctx.getHarness().player.mute).toHaveBeenCalled();
+    expect(ctx.getHarness().player.playVideo).toHaveBeenCalled();
+    expect(ctx.engine.getState().status).toBe('blocked-autoplay');
+    expect(ctx.engine.getState().muted).toBe(true);
+
+    // User clicks "Tap for sound"
+    ctx.engine.setMuted(false);
+    expect(ctx.getHarness().player.unMute).toHaveBeenCalled();
+    expect(ctx.engine.getState().muted).toBe(false);
+    ctx.engine.destroy();
+  });
+
+  it('pauses when hidden for hiddenPauseMs and refuses auto-advance while hidden', async () => {
+    vi.useFakeTimers();
+    const listeners = new Map<string, Set<() => void>>();
+    const fakeDoc = {
+      visibilityState: 'visible' as 'visible' | 'hidden',
+      addEventListener: (type: string, fn: () => void) => {
+        const set = listeners.get(type) ?? new Set();
+        set.add(fn);
+        listeners.set(type, set);
+      },
+      removeEventListener: (type: string, fn: () => void) => {
+        listeners.get(type)?.delete(fn);
+      },
+    };
+    vi.stubGlobal('document', fakeDoc);
+
+    const ctx = setupEngine({ hiddenPauseMs: 5_000, requireVisibilityForAutoplay: true });
+    const mountPromise = ctx.mount();
+    await vi.advanceTimersByTimeAsync(0);
+    await mountPromise;
+
+    await ctx.engine.tune(101);
+    ctx.getHarness().triggerState(YTPlayerState.PLAYING);
+
+    // Hide tab -> pauses after 5s
+    fakeDoc.visibilityState = 'hidden';
+    for (const fn of listeners.get('visibilitychange') ?? []) fn();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(ctx.getHarness().player.pauseVideo).toHaveBeenCalled();
+    expect(ctx.engine.getState().status).toBe('paused');
+
+    // Return to visible -> rejoins live
+    ctx.advanceNow(10_000);
+    fakeDoc.visibilityState = 'visible';
+    for (const fn of listeners.get('visibilitychange') ?? []) fn();
+    expect(ctx.getHarness().player.loadVideoById).toHaveBeenLastCalledWith({
+      videoId: 'vid_101_1',
+      startSeconds: 130,
+    });
+
+    // If ENDED happens while hidden, do not call loadVideoById until visible
+    const callsBeforeEnd = vi.mocked(ctx.getHarness().player.loadVideoById).mock.calls.length;
+    fakeDoc.visibilityState = 'hidden';
+    ctx.setNow(ctx.baseMs + 610_000);
+    ctx.getHarness().triggerState(YTPlayerState.ENDED);
+    expect(vi.mocked(ctx.getHarness().player.loadVideoById).mock.calls.length).toBe(callsBeforeEnd);
+    expect(ctx.engine.getState().status).toBe('paused');
+
+    fakeDoc.visibilityState = 'visible';
+    for (const fn of listeners.get('visibilitychange') ?? []) fn();
+    expect(ctx.getHarness().player.loadVideoById).toHaveBeenLastCalledWith({
+      videoId: 'vid_101_2',
+      startSeconds: 10,
+    });
+
+    ctx.engine.destroy();
+  });
+});

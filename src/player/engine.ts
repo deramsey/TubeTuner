@@ -1,0 +1,787 @@
+import type { ReportRequest, ScheduleResponse, Slot } from '../../shared/contract';
+import { ServerClock } from './clock';
+import { loadYouTubeIframeApi } from './iframe-api';
+import {
+  YTPlayerState,
+  type YTNamespace,
+  type YTPlayer,
+  type YTPlayerOptions,
+  type YTPlayerStateValue,
+} from './types';
+
+/** Default player host per docs/youtube-compliance.md §2 (configurable). */
+export const DEFAULT_PLAYER_HOST = 'https://www.youtube.com';
+
+const DEFAULT_AUTOPLAY_TIMEOUT_MS = 1_500;
+const DEFAULT_POLL_INTERVAL_MS = 1_000;
+const DEFAULT_HIDDEN_PAUSE_MS = 30 * 60 * 1_000;
+const DEFAULT_SCHEDULE_WINDOW_MS = 6 * 60 * 60 * 1_000;
+const DEFAULT_SCHEDULE_LOOKBACK_MS = 60 * 1_000;
+const DEFAULT_MAX_CONSECUTIVE_ERRORS = 5;
+const LIVE_DRIFT_TOLERANCE_SEC = 2;
+
+/** Video-specific YouTube IFrame error codes that warrant skipping to the next slot (MVP.md §7.5). */
+const SKIPPABLE_ERROR_CODES = new Set([2, 5, 100, 101, 150]);
+/** Client identity / Referer configuration error (do not skip in a loop; see compliance doc R2c). */
+const REFERRER_CONFIG_ERROR_CODE = 153;
+
+export type Mode = 'live' | 'startover';
+
+export interface PlaybackState {
+  channelNumber: number;
+  videoId: string;
+  title: string;
+  slotStart: number;
+  slotEnd: number; // epoch ms (server time)
+  position: number; // seconds into video
+  mode: Mode;
+  behindLiveSec: number; // 0 when live
+  status: 'idle' | 'loading' | 'playing' | 'paused' | 'blocked-autoplay' | 'error';
+  upNext?: { videoId: string; title: string; start: number };
+  muted?: boolean;
+  errorCode?: number;
+  errorMessage?: string;
+}
+
+export interface PlayerEngine {
+  mount(el: HTMLElement): Promise<void>;
+  tune(channelNumber: number): Promise<void>; // joins live
+  startOver(): void; // current video from 0
+  goLive(): void;
+  setMuted(m: boolean): void;
+  subscribe(fn: (s: PlaybackState) => void): () => void;
+  destroy(): void;
+}
+
+export type PlayerFactory = (element: HTMLElement, options: YTPlayerOptions) => YTPlayer;
+
+export interface PlayerEngineOptions {
+  /** Player iframe host. Defaults to https://www.youtube.com (can be https://www.youtube-nocookie.com). */
+  host?: string;
+  /** Initial muted preference (e.g. from tt:settings.startMuted). */
+  startMuted?: boolean;
+  /** Delay before treating unstarted playback as autoplay-blocked (default 1500ms). */
+  autoplayTimeoutMs?: number;
+  /** Interval for polling position and drift (default 1000ms). */
+  pollIntervalMs?: number;
+  /** Pause playback after tab stays hidden this long (default 30 min per §7.5; set 0 to pause immediately). */
+  hiddenPauseMs?: number;
+  /** Refuse automatic playback advance when tab is hidden or player is <=50% visible (RMF / R2b). */
+  requireVisibilityForAutoplay?: boolean;
+  /** Stop skipping unavailable videos after this many consecutive errors (default 5). */
+  maxConsecutiveErrors?: number;
+  /** Custom clock instance (defaults to ServerClock syncing /api/time). */
+  clock?: ServerClock;
+  /** Override fetch for API requests. */
+  fetchFn?: typeof fetch;
+  /** Override schedule fetcher (useful for fixtures/tests). */
+  fetchSchedule?: (channelNumber: number, from: number, to: number) => Promise<ScheduleResponse>;
+  /** Override error reporter (POST /api/report). */
+  reportError?: (payload: ReportRequest) => Promise<void>;
+  /** Override IFrame API loader (useful for tests). */
+  loadApi?: () => Promise<YTNamespace>;
+  /** Override player constructor directly (useful for tests). */
+  createPlayer?: PlayerFactory;
+  /** Site origin for playerVars.origin (defaults to window.location.origin). */
+  origin?: string;
+  /** Callback for user-facing toast notifications (e.g. "Skipped an unavailable video"). */
+  onToast?: (message: string) => void;
+}
+
+const INITIAL_STATE: PlaybackState = {
+  channelNumber: 0,
+  videoId: '',
+  title: '',
+  slotStart: 0,
+  slotEnd: 0,
+  position: 0,
+  mode: 'live',
+  behindLiveSec: 0,
+  status: 'idle',
+  muted: false,
+};
+
+function findSlotIndexAt(slots: readonly Slot[], nowMs: number): number {
+  for (let i = 0; i < slots.length; i += 1) {
+    const slot = slots[i]!;
+    if (nowMs >= slot.start && nowMs < slot.end) return i;
+  }
+  for (let i = 0; i < slots.length; i += 1) {
+    const slot = slots[i]!;
+    if (slot.end > nowMs) return i;
+  }
+  return -1;
+}
+
+export class CouchWavePlayerEngine implements PlayerEngine {
+  private readonly host: string;
+  private readonly autoplayTimeoutMs: number;
+  private readonly pollIntervalMs: number;
+  private readonly hiddenPauseMs: number;
+  private readonly requireVisibilityForAutoplay: boolean;
+  private readonly maxConsecutiveErrors: number;
+  private readonly clock: ServerClock;
+  private readonly ownsClock: boolean;
+  private readonly fetchFn: typeof fetch;
+  private readonly fetchScheduleFn: (
+    channelNumber: number,
+    from: number,
+    to: number,
+  ) => Promise<ScheduleResponse>;
+  private readonly reportErrorFn: (payload: ReportRequest) => Promise<void>;
+  private readonly loadApi: () => Promise<YTNamespace>;
+  private readonly createPlayer?: PlayerFactory;
+  private readonly originOverride?: string;
+  private readonly onToast?: (message: string) => void;
+
+  private container: HTMLElement | null = null;
+  private player: YTPlayer | null = null;
+  private mountPromise: Promise<void> | null = null;
+  private destroyed = false;
+
+  private state: PlaybackState;
+  private readonly subscribers = new Set<(s: PlaybackState) => void>();
+
+  private slots: Slot[] = [];
+  private currentSlotIndex = -1;
+  private tuneSeq = 0;
+  private consecutiveErrors = 0;
+  private pendingRejoinOnVisible = false;
+  private isPlayerVisible = true;
+  private muted: boolean;
+
+  private autoplayTimer: ReturnType<typeof setTimeout> | null = null;
+  private pollTimer: ReturnType<typeof setInterval> | null = null;
+  private hiddenPauseTimer: ReturnType<typeof setTimeout> | null = null;
+  private intersectionObserver: IntersectionObserver | null = null;
+
+  private readonly handleVisibilityChange = () => {
+    if (this.destroyed || typeof document === 'undefined') return;
+    if (document.visibilityState === 'hidden') {
+      this.scheduleHiddenPause();
+    } else {
+      this.clearHiddenPauseTimer();
+      this.maybeRejoinOnVisible();
+    }
+  };
+
+  constructor(options: PlayerEngineOptions = {}) {
+    this.host = options.host ?? DEFAULT_PLAYER_HOST;
+    this.muted = options.startMuted ?? false;
+    this.autoplayTimeoutMs = options.autoplayTimeoutMs ?? DEFAULT_AUTOPLAY_TIMEOUT_MS;
+    this.pollIntervalMs = options.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS;
+    this.hiddenPauseMs = options.hiddenPauseMs ?? DEFAULT_HIDDEN_PAUSE_MS;
+    this.requireVisibilityForAutoplay = options.requireVisibilityForAutoplay ?? true;
+    this.maxConsecutiveErrors = options.maxConsecutiveErrors ?? DEFAULT_MAX_CONSECUTIVE_ERRORS;
+    this.fetchFn = options.fetchFn ?? ((input, init) => fetch(input, init));
+    this.ownsClock = !options.clock;
+    this.clock = options.clock ?? new ServerClock({ fetchFn: this.fetchFn });
+    this.loadApi = options.loadApi ?? loadYouTubeIframeApi;
+    this.createPlayer = options.createPlayer;
+    this.originOverride = options.origin;
+    this.onToast = options.onToast;
+
+    this.fetchScheduleFn =
+      options.fetchSchedule ??
+      (async (channelNumber, from, to) => {
+        const res = await this.fetchFn(
+          `/api/channels/${encodeURIComponent(String(channelNumber))}/schedule?from=${Math.floor(from)}&to=${Math.floor(to)}`,
+        );
+        if (!res.ok) {
+          throw new Error(`Failed to fetch schedule for channel ${channelNumber} (HTTP ${res.status})`);
+        }
+        return (await res.json()) as ScheduleResponse;
+      });
+
+    this.reportErrorFn =
+      options.reportError ??
+      (async (payload) => {
+        try {
+          await this.fetchFn('/api/report', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+        } catch {
+          // Best-effort reporting; never block playback recovery.
+        }
+      });
+
+    this.state = { ...INITIAL_STATE, muted: this.muted };
+  }
+
+  getState(): PlaybackState {
+    return { ...this.state, upNext: this.state.upNext ? { ...this.state.upNext } : undefined };
+  }
+
+  subscribe(fn: (s: PlaybackState) => void): () => void {
+    this.subscribers.add(fn);
+    fn(this.getState());
+    return () => {
+      this.subscribers.delete(fn);
+    };
+  }
+
+  private emit(patch: Partial<PlaybackState>): void {
+    if (this.destroyed) return;
+    this.state = { ...this.state, ...patch };
+    const snapshot = this.getState();
+    for (const fn of this.subscribers) {
+      fn(snapshot);
+    }
+  }
+
+  async mount(el: HTMLElement): Promise<void> {
+    if (this.destroyed) {
+      throw new Error('Cannot mount a destroyed PlayerEngine');
+    }
+    if (this.player && this.container === el) return;
+    if (this.mountPromise) return this.mountPromise;
+
+    this.container = el;
+    if (this.ownsClock) {
+      this.clock.start();
+    }
+
+    this.setupVisibilityTracking(el);
+
+    this.mountPromise = new Promise<void>((resolve, reject) => {
+      const initPlayer = (YT: YTNamespace | null) => {
+        if (this.destroyed) {
+          reject(new Error('PlayerEngine destroyed before mount completed'));
+          return;
+        }
+
+        const origin =
+          this.originOverride ?? (typeof window !== 'undefined' ? window.location.origin : '');
+        const options: YTPlayerOptions = {
+          host: this.host,
+          width: '100%',
+          height: '100%',
+          playerVars: {
+            playsinline: 1,
+            rel: 0,
+            controls: 1,
+            enablejsapi: 1,
+            iv_load_policy: 3,
+            ...(origin ? { origin } : {}),
+          },
+          events: {
+            onReady: ({ target }) => {
+              this.player = target;
+              this.configureIframeAttributes(target);
+              if (this.muted) {
+                target.mute();
+              }
+              this.startPolling();
+              resolve();
+            },
+            onStateChange: ({ data }) => {
+              this.handlePlayerStateChange(data);
+            },
+            onError: ({ data }) => {
+              this.handlePlayerError(data);
+            },
+          },
+        };
+
+        try {
+          const instance = this.createPlayer
+            ? this.createPlayer(el, options)
+            : new YT!.Player(el, options);
+          this.player = instance;
+          this.configureIframeAttributes(instance);
+        } catch (err) {
+          this.mountPromise = null;
+          reject(err);
+        }
+      };
+
+      if (this.createPlayer) {
+        initPlayer(null);
+      } else {
+        this.loadApi().then(initPlayer).catch((err) => {
+          this.mountPromise = null;
+          reject(err);
+        });
+      }
+    });
+
+    return this.mountPromise;
+  }
+
+  private configureIframeAttributes(player: YTPlayer): void {
+    const iframe = player.getIframe?.();
+    if (!iframe || typeof iframe.setAttribute !== 'function') return;
+    iframe.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+    const existingAllow = iframe.getAttribute('allow') ?? '';
+    const required = ['autoplay', 'fullscreen', 'encrypted-media', 'picture-in-picture'];
+    const parts = new Set(
+      existingAllow
+        .split(';')
+        .map((p) => p.trim())
+        .filter(Boolean),
+    );
+    for (const feature of required) {
+      parts.add(feature);
+    }
+    iframe.setAttribute('allow', Array.from(parts).join('; '));
+  }
+
+  private setupVisibilityTracking(el: HTMLElement): void {
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', this.handleVisibilityChange);
+    }
+    if (typeof IntersectionObserver !== 'undefined') {
+      this.intersectionObserver = new IntersectionObserver(
+        (entries) => {
+          const entry = entries[entries.length - 1];
+          if (!entry) return;
+          this.isPlayerVisible = entry.intersectionRatio > 0.5;
+          if (this.isPlayerVisible) {
+            this.maybeRejoinOnVisible();
+          }
+        },
+        { threshold: [0, 0.5, 0.51, 1] },
+      );
+      this.intersectionObserver.observe(el);
+    }
+  }
+
+  private canAutoplayNow(): boolean {
+    if (!this.requireVisibilityForAutoplay) return true;
+    const docHidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
+    return !docHidden && this.isPlayerVisible;
+  }
+
+  private scheduleHiddenPause(): void {
+    this.clearHiddenPauseTimer();
+    if (this.state.status !== 'playing' && this.state.status !== 'loading') return;
+    if (this.hiddenPauseMs <= 0) {
+      this.pauseForHidden();
+      return;
+    }
+    this.hiddenPauseTimer = setTimeout(() => {
+      this.pauseForHidden();
+    }, this.hiddenPauseMs);
+  }
+
+  private clearHiddenPauseTimer(): void {
+    if (this.hiddenPauseTimer !== null) {
+      clearTimeout(this.hiddenPauseTimer);
+      this.hiddenPauseTimer = null;
+    }
+  }
+
+  private pauseForHidden(): void {
+    this.clearAutoplayTimer();
+    if (this.player && (this.state.status === 'playing' || this.state.status === 'loading')) {
+      this.player.pauseVideo();
+      this.pendingRejoinOnVisible = true;
+      this.emit({ status: 'paused' });
+    }
+  }
+
+  private maybeRejoinOnVisible(): void {
+    if (!this.pendingRejoinOnVisible) return;
+    if (!this.canAutoplayNow()) return;
+    if (this.state.channelNumber <= 0) return;
+    this.pendingRejoinOnVisible = false;
+    this.goLive();
+  }
+
+  /** Optional helper for full-screen overlays on small viewports (MVP.md §7.3). */
+  pause(): void {
+    this.clearAutoplayTimer();
+    this.player?.pauseVideo();
+    if (this.state.status !== 'idle' && this.state.status !== 'error') {
+      this.emit({ status: 'paused' });
+    }
+  }
+
+  /** Optional helper to resume after a full-screen guide closes (rejoins live). */
+  resume(): void {
+    if (this.state.channelNumber > 0) {
+      this.goLive();
+    }
+  }
+
+  async tune(channelNumber: number): Promise<void> {
+    if (this.destroyed) return;
+    const seq = ++this.tuneSeq;
+    this.consecutiveErrors = 0;
+    this.pendingRejoinOnVisible = false;
+    this.clearAutoplayTimer();
+
+    if (!this.player && this.mountPromise) {
+      await this.mountPromise;
+    }
+    if (this.destroyed || seq !== this.tuneSeq) return;
+    if (!this.player) {
+      throw new Error('PlayerEngine must be mounted before calling tune()');
+    }
+
+    this.emit({
+      channelNumber,
+      mode: 'live',
+      status: 'loading',
+      behindLiveSec: 0,
+      errorCode: undefined,
+      errorMessage: undefined,
+    });
+
+    if (!this.clock.isSynced()) {
+      await this.clock.sync();
+    }
+    if (this.destroyed || seq !== this.tuneSeq) return;
+
+    const nowMs = this.clock.now();
+    try {
+      const schedule = await this.fetchScheduleFn(
+        channelNumber,
+        nowMs - DEFAULT_SCHEDULE_LOOKBACK_MS,
+        nowMs + DEFAULT_SCHEDULE_WINDOW_MS,
+      );
+      if (this.destroyed || seq !== this.tuneSeq) return;
+
+      this.slots = schedule.slots;
+      const idx = findSlotIndexAt(this.slots, this.clock.now());
+      if (idx === -1) {
+        this.currentSlotIndex = -1;
+        this.emit({
+          status: 'error',
+          errorMessage: 'No scheduled videos available for this channel.',
+        });
+        return;
+      }
+
+      this.playSlot(idx, 'live');
+    } catch (err) {
+      if (this.destroyed || seq !== this.tuneSeq) return;
+      this.emit({
+        status: 'error',
+        errorMessage: err instanceof Error ? err.message : 'Unable to load channel schedule.',
+      });
+    }
+  }
+
+  startOver(): void {
+    if (this.destroyed || !this.player || this.currentSlotIndex < 0) return;
+    const slot = this.slots[this.currentSlotIndex];
+    if (!slot) return;
+
+    this.pendingRejoinOnVisible = false;
+    this.clearAutoplayTimer();
+    const nowMs = this.clock.now();
+    const behindLiveSec = Math.max(0, Math.round((nowMs - slot.start) / 1_000));
+
+    this.emit({
+      mode: 'startover',
+      position: 0,
+      behindLiveSec,
+      status: 'loading',
+      errorCode: undefined,
+      errorMessage: undefined,
+    });
+
+    if (this.state.videoId === slot.videoId) {
+      this.player.seekTo(0, true);
+      this.player.playVideo();
+    } else {
+      this.player.loadVideoById({ videoId: slot.videoId, startSeconds: 0 });
+    }
+    this.startAutoplayWatchdog();
+  }
+
+  goLive(): void {
+    if (this.destroyed || !this.player || this.state.channelNumber <= 0) return;
+    const nowMs = this.clock.now();
+    const idx = findSlotIndexAt(this.slots, nowMs);
+
+    if (idx === -1 || (this.slots[idx] && this.slots[idx]!.end <= nowMs)) {
+      void this.tune(this.state.channelNumber);
+      return;
+    }
+
+    this.pendingRejoinOnVisible = false;
+    this.playSlot(idx, 'live');
+  }
+
+  setMuted(m: boolean): void {
+    this.muted = m;
+    if (this.player) {
+      if (m) {
+        this.player.mute();
+      } else {
+        this.player.unMute();
+        if (this.state.status === 'blocked-autoplay') {
+          this.player.playVideo();
+        }
+      }
+    }
+    const nextStatus =
+      !m && this.state.status === 'blocked-autoplay'
+        ? this.player?.getPlayerState() === YTPlayerState.PLAYING
+          ? 'playing'
+          : 'loading'
+        : this.state.status;
+    this.emit({ muted: m, status: nextStatus });
+  }
+
+  private playSlot(index: number, mode: Mode, forceStartSeconds?: number): void {
+    if (!this.player) return;
+    const slot = this.slots[index];
+    if (!slot) return;
+
+    this.currentSlotIndex = index;
+    const nextSlot = this.slots[index + 1];
+    const nowMs = this.clock.now();
+    const rawOffset =
+      forceStartSeconds !== undefined
+        ? forceStartSeconds
+        : mode === 'live'
+          ? Math.max(0, (nowMs - slot.start) / 1_000)
+          : 0;
+    const durationSec = Math.max(0, (slot.end - slot.start) / 1_000);
+    const startSeconds = durationSec > 0 ? Math.min(rawOffset, Math.max(0, durationSec - 1)) : rawOffset;
+    const behindLiveSec =
+      mode === 'live' ? 0 : Math.max(0, Math.round((nowMs - slot.start) / 1_000 - startSeconds));
+
+    const upNext = nextSlot
+      ? { videoId: nextSlot.videoId, title: nextSlot.title, start: nextSlot.start }
+      : undefined;
+
+    if (!this.canAutoplayNow()) {
+      this.pendingRejoinOnVisible = true;
+      this.clearAutoplayTimer();
+      this.emit({
+        videoId: slot.videoId,
+        title: slot.title,
+        slotStart: slot.start,
+        slotEnd: slot.end,
+        position: startSeconds,
+        mode,
+        behindLiveSec,
+        status: 'paused',
+        upNext,
+      });
+      return;
+    }
+
+    this.clearAutoplayTimer();
+    this.emit({
+      videoId: slot.videoId,
+      title: slot.title,
+      slotStart: slot.start,
+      slotEnd: slot.end,
+      position: startSeconds,
+      mode,
+      behindLiveSec,
+      status: 'loading',
+      upNext,
+      errorCode: undefined,
+      errorMessage: undefined,
+    });
+
+    if (this.muted) {
+      this.player.mute();
+    }
+    this.player.loadVideoById({ videoId: slot.videoId, startSeconds });
+    this.startAutoplayWatchdog();
+  }
+
+  private startAutoplayWatchdog(): void {
+    this.clearAutoplayTimer();
+    this.autoplayTimer = setTimeout(() => {
+      if (this.destroyed || !this.player) return;
+      if (this.state.status !== 'loading') return;
+
+      const ytState = this.player.getPlayerState();
+      if (ytState === YTPlayerState.PLAYING || ytState === YTPlayerState.BUFFERING) {
+        return;
+      }
+
+      if (!this.muted) {
+        this.muted = true;
+        this.player.mute();
+        this.player.playVideo();
+      }
+      this.emit({ status: 'blocked-autoplay', muted: true });
+    }, this.autoplayTimeoutMs);
+  }
+
+  private clearAutoplayTimer(): void {
+    if (this.autoplayTimer !== null) {
+      clearTimeout(this.autoplayTimer);
+      this.autoplayTimer = null;
+    }
+  }
+
+  private handlePlayerStateChange(data: YTPlayerStateValue): void {
+    if (this.destroyed) return;
+
+    switch (data) {
+      case YTPlayerState.PLAYING:
+        this.consecutiveErrors = 0;
+        this.clearAutoplayTimer();
+        // If we fell back to muted autoplay, keep muted flag true until the user taps for sound.
+        this.emit({
+          status: this.state.status === 'blocked-autoplay' ? 'blocked-autoplay' : 'playing',
+          position: this.safeCurrentTime(),
+        });
+        break;
+      case YTPlayerState.PAUSED:
+        this.clearAutoplayTimer();
+        if (this.state.status !== 'idle' && this.state.status !== 'error') {
+          this.emit({ status: 'paused', position: this.safeCurrentTime() });
+        }
+        break;
+      case YTPlayerState.BUFFERING:
+        if (this.state.status !== 'blocked-autoplay') {
+          this.emit({ status: 'loading' });
+        }
+        break;
+      case YTPlayerState.ENDED:
+        this.clearAutoplayTimer();
+        if (this.state.channelNumber > 0) {
+          if (!this.canAutoplayNow()) {
+            this.pendingRejoinOnVisible = true;
+            this.emit({ status: 'paused' });
+          } else {
+            this.goLive();
+          }
+        }
+        break;
+      case YTPlayerState.UNSTARTED:
+      case YTPlayerState.CUED:
+      default:
+        break;
+    }
+  }
+
+  private handlePlayerError(errorCode: number): void {
+    if (this.destroyed) return;
+    this.clearAutoplayTimer();
+
+    if (this.state.videoId && this.state.channelNumber > 0) {
+      void this.reportErrorFn({
+        videoId: this.state.videoId,
+        channelNumber: this.state.channelNumber,
+        errorCode,
+      });
+    }
+
+    if (errorCode === REFERRER_CONFIG_ERROR_CODE) {
+      const message =
+        'Video player configuration error (code 153). Please check referrer or privacy blocker settings.';
+      this.emit({ status: 'error', errorCode, errorMessage: message });
+      this.onToast?.(message);
+      return;
+    }
+
+    if (SKIPPABLE_ERROR_CODES.has(errorCode)) {
+      this.consecutiveErrors += 1;
+      if (this.consecutiveErrors >= this.maxConsecutiveErrors) {
+        this.emit({
+          status: 'error',
+          errorCode,
+          errorMessage: 'Multiple videos on this channel are currently unavailable.',
+        });
+        return;
+      }
+
+      const nextIndex = this.currentSlotIndex + 1;
+      if (nextIndex < this.slots.length) {
+        this.onToast?.('Skipped an unavailable video');
+        this.playSlot(nextIndex, 'live', 0);
+        return;
+      }
+
+      this.onToast?.('Skipped an unavailable video');
+      void this.tune(this.state.channelNumber);
+      return;
+    }
+
+    this.emit({
+      status: 'error',
+      errorCode,
+      errorMessage: `Playback error (code ${errorCode}).`,
+    });
+  }
+
+  private safeCurrentTime(): number {
+    if (!this.player) return this.state.position;
+    try {
+      const t = this.player.getCurrentTime();
+      return Number.isFinite(t) && t >= 0 ? t : this.state.position;
+    } catch {
+      return this.state.position;
+    }
+  }
+
+  private startPolling(): void {
+    if (this.pollTimer !== null) return;
+    this.pollTimer = setInterval(() => {
+      if (this.destroyed || !this.player) return;
+      if (
+        this.state.status !== 'playing' &&
+        this.state.status !== 'paused' &&
+        this.state.status !== 'blocked-autoplay'
+      ) {
+        return;
+      }
+      if (!this.state.videoId) return;
+
+      const position = this.safeCurrentTime();
+      const nowMs = this.clock.now();
+      const expectedSec = (nowMs - this.state.slotStart) / 1_000;
+      const rawBehind = Math.max(0, Math.round(expectedSec - position));
+      const behindLiveSec =
+        this.state.mode === 'live' && rawBehind <= LIVE_DRIFT_TOLERANCE_SEC ? 0 : rawBehind;
+
+      if (
+        Math.floor(position) !== Math.floor(this.state.position) ||
+        behindLiveSec !== this.state.behindLiveSec
+      ) {
+        this.emit({ position, behindLiveSec });
+      }
+    }, this.pollIntervalMs);
+  }
+
+  destroy(): void {
+    if (this.destroyed) return;
+    this.destroyed = true;
+
+    this.clearAutoplayTimer();
+    this.clearHiddenPauseTimer();
+
+    if (this.pollTimer !== null) {
+      clearInterval(this.pollTimer);
+      this.pollTimer = null;
+    }
+    if (this.intersectionObserver) {
+      this.intersectionObserver.disconnect();
+      this.intersectionObserver = null;
+    }
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', this.handleVisibilityChange);
+    }
+    if (this.ownsClock) {
+      this.clock.stop();
+    }
+    if (this.player) {
+      try {
+        this.player.destroy();
+      } catch {
+        // Ignore teardown errors if the iframe was already detached.
+      }
+      this.player = null;
+    }
+    this.container = null;
+    this.subscribers.clear();
+  }
+}
+
+export function createPlayerEngine(options?: PlayerEngineOptions): CouchWavePlayerEngine {
+  return new CouchWavePlayerEngine(options);
+}
