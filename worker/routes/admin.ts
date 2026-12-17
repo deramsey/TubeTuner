@@ -225,6 +225,7 @@ export function createAdminRoutes(resolveChannel?: ChannelResolver) {
       log: log.results,
       quota: { day, used: quota ?? 0, limit: Number(c.env.DAILY_QUOTA_STOP || 8000) },
       flaggedVideos: videos.results,
+      warnings: c.env.YOUTUBE_API_KEY?.trim() ? [] : ['missingYouTubeKey'],
     });
   });
 

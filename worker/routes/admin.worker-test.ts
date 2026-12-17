@@ -151,3 +151,17 @@ test('resolves a handle through the real quota-metered client using YouTube fixt
   expect(await bindings.DB.prepare('SELECT SUM(units) AS units FROM quota_ledger').first('units')).toBe(3);
   expect(await bindings.DB.prepare("SELECT COUNT(*) AS count FROM ingest_log WHERE job = 'resolve'").first('count')).toBe(3);
 });
+
+test('admin ingest warns immediately for a missing key and clears the warning when configured', async () => {
+  const cookie = (await login()).split(';')[0];
+  const missing = await SELF.fetch(request('/ingest', 'GET', { cookie }));
+  expect(missing.status).toBe(200);
+  expect(missing.headers.get('Cache-Control')).toBe('no-store');
+  expect(await missing.json()).toMatchObject({ warnings: ['missingYouTubeKey'] });
+
+  const admin = createAdminRoutes();
+  const configured = await admin.fetch(new Request(origin + '/ingest', { headers: { cookie } }),
+    { ...bindings, YOUTUBE_API_KEY: 'synthetic-configured-key' });
+  expect(configured.status).toBe(200);
+  expect(await configured.json()).toMatchObject({ warnings: [] });
+});
