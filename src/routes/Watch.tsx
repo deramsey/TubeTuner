@@ -313,7 +313,11 @@ export default function Watch() {
                 <span>Up next</span><strong>{activeNext?.title ?? '—'}</strong>
               </div>
               {playback?.status === 'blocked-autoplay' && (
-                <Button variant="primary" onClick={() => engineRef.current?.setMuted(false)}>Tap for sound</Button>
+                playback.needsUserPlay ? (
+                  <Button variant="primary" onClick={() => engineRef.current?.resume()}>Tap to play</Button>
+                ) : (
+                  <Button variant="primary" onClick={() => engineRef.current?.setMuted(false)}>Tap for sound</Button>
+                )
               )}
               {playerError && <p className="inline-error" role="alert">{playerError}</p>}
               {playback?.status === 'error' && playback.errorMessage && <p className="inline-error" role="alert">{playback.errorMessage}</p>}

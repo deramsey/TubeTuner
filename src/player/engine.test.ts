@@ -626,7 +626,7 @@ describe('CouchWavePlayerEngine (MVP.md §7.5)', () => {
     ctx.engine.destroy();
   });
 
-  it('watchdog does NOT skip BUFFERING and re-checks at bounded 1.5s / 4s / 8s (TT-G9)', async () => {
+  it('watchdog retries with mute+loadVideoById at +1.5s and +4s (even when BUFFERING/blocked-autoplay) and sets needsUserPlay at +8s (TT-G9)', async () => {
     vi.useFakeTimers();
     const ctx = setupEngine();
     const mountPromise = ctx.mount();
@@ -635,27 +635,39 @@ describe('CouchWavePlayerEngine (MVP.md §7.5)', () => {
 
     await ctx.engine.tune(101);
     const h = ctx.getHarness();
-    // Stuck transiently in BUFFERING at 1.5s (no UNSTARTED yet)
-    h.triggerState(YTPlayerState.BUFFERING);
+    expect(h.player.loadVideoById).toHaveBeenCalledTimes(1);
 
+    // Stuck transiently in BUFFERING at 1.5s -> triggers initial muted fallback (mute + playVideo)
+    h.triggerState(YTPlayerState.BUFFERING);
     await vi.advanceTimersByTimeAsync(1_500);
     expect(h.player.mute).toHaveBeenCalledTimes(1);
     expect(h.player.playVideo).toHaveBeenCalledTimes(1);
     expect(ctx.engine.getState().status).toBe('blocked-autoplay');
+    expect(ctx.engine.getState().needsUserPlay).toBe(false);
 
-    // Drops back to UNSTARTED before 4s -> 4s check calls playVideo once more
+    // +1.5s after recovery (still not PLAYING) -> mute + loadVideoById reload #1
     h.ytState = YTPlayerState.UNSTARTED;
-    await vi.advanceTimersByTimeAsync(2_500); // t = 4s
-    expect(h.player.playVideo).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(h.player.mute).toHaveBeenCalledTimes(2);
+    expect(h.player.loadVideoById).toHaveBeenCalledTimes(2);
+    expect(ctx.engine.getState().needsUserPlay).toBe(false);
 
-    // Still UNSTARTED at 8s -> 8s check calls playVideo one final time
-    await vi.advanceTimersByTimeAsync(4_000); // t = 8s
-    expect(h.player.playVideo).toHaveBeenCalledTimes(3);
+    // +4s after recovery (still not PLAYING) -> mute + loadVideoById reload #2 from startSeconds=0
+    await vi.advanceTimersByTimeAsync(2_500);
+    expect(h.player.mute).toHaveBeenCalledTimes(3);
+    expect(h.player.loadVideoById).toHaveBeenCalledTimes(3);
+    expect(h.player.loadVideoById).toHaveBeenLastCalledWith({ videoId: 'vid_101_1', startSeconds: 0 });
+    expect(ctx.engine.getState().needsUserPlay).toBe(false);
 
-    // No further retries after 8s (bounded, no infinite loop)
+    // +8s after recovery (still not PLAYING) -> stops retrying and sets needsUserPlay=true ("Tap to play")
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(ctx.engine.getState().status).toBe('blocked-autoplay');
+    expect(ctx.engine.getState().needsUserPlay).toBe(true);
+
+    // No further retries after +8s (bounded, no infinite loop)
     await vi.advanceTimersByTimeAsync(30_000);
-    expect(h.player.playVideo).toHaveBeenCalledTimes(3);
-    expect(h.player.mute).toHaveBeenCalledTimes(1);
+    expect(h.player.loadVideoById).toHaveBeenCalledTimes(3);
+    expect(h.player.mute).toHaveBeenCalledTimes(3);
     ctx.engine.destroy();
   });
 

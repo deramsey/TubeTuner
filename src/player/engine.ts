@@ -44,6 +44,8 @@ export interface PlaybackState {
   status: 'idle' | 'loading' | 'playing' | 'paused' | 'blocked-autoplay' | 'error';
   upNext?: { videoId: string; title: string; start: number };
   muted?: boolean;
+  /** True when muted autoplay recovery exhausted its retries and requires a user click ("Tap to play"). */
+  needsUserPlay?: boolean;
   errorCode?: number;
   errorMessage?: string;
   lastErrorVideoId?: string;
@@ -370,6 +372,7 @@ export class CouchWavePlayerEngine implements PlayerEngine {
           width: '100%',
           height: '100%',
           playerVars: {
+            autoplay: 1,
             playsinline: 1,
             rel: 0,
             controls: 1,
@@ -598,6 +601,7 @@ export class CouchWavePlayerEngine implements PlayerEngine {
       mode: 'live',
       status: 'loading',
       behindLiveSec: 0,
+      needsUserPlay: false,
       errorCode: undefined,
       errorMessage: undefined,
       lastErrorVideoId: undefined,
@@ -772,6 +776,7 @@ export class CouchWavePlayerEngine implements PlayerEngine {
       behindLiveSec,
       status: shouldStartMuted && !this.preferredStartMuted ? 'blocked-autoplay' : 'loading',
       muted: this.muted,
+      needsUserPlay: false,
       upNext,
       ...(preserveError
         ? {}
@@ -816,13 +821,38 @@ export class CouchWavePlayerEngine implements PlayerEngine {
       this.player.mute();
     }
     this.player.playVideo();
-    this.emit({ status: 'blocked-autoplay', muted: true });
+    this.emit({ status: 'blocked-autoplay', muted: true, needsUserPlay: false });
+    // Restart bounded watchdog (+1.5s / +4s reload muted, +8s "Tap to play") from recovery trigger.
+    this.startAutoplayWatchdog(0, 0);
+  }
+
+  private reloadCurrentSlotMuted(fromStart: boolean): void {
+    if (!this.player || this.currentSlotIndex < 0) return;
+    const slot = this.slots[this.currentSlotIndex];
+    if (!slot) return;
+    this.muted = true;
+    this.player.mute();
+    const nowMs = this.clock.now();
+    const rawOffset =
+      fromStart || this.state.mode === 'startover' ? 0 : Math.max(0, (nowMs - slot.start) / 1_000);
+    const durationSec = Math.max(0, (slot.end - slot.start) / 1_000);
+    const startSeconds = durationSec > 0 ? Math.min(rawOffset, Math.max(0, durationSec - 1)) : rawOffset;
+    const behindLiveSec = fromStart ? Math.max(0, Math.round((nowMs - slot.start) / 1_000)) : this.state.behindLiveSec;
+    this.player.loadVideoById({ videoId: slot.videoId, startSeconds });
+    this.emit({
+      status: 'blocked-autoplay',
+      muted: true,
+      needsUserPlay: false,
+      position: startSeconds,
+      behindLiveSec,
+    });
   }
 
   /**
    * Bounded watchdog at ~1.5s / 4s / 8s (no loops).
-   * Only skips when PLAYING — NOT BUFFERING — because Chrome transiently buffers
-   * before dropping back to UNSTARTED(-1) when autoplay is blocked (TT-G9).
+   * Only skips when PLAYING — NOT BUFFERING or 'blocked-autoplay'.
+   * If muted playVideo() was ignored by YouTube, retries with mute()+loadVideoById at +1.5s and +4s,
+   * and at +8s sets needsUserPlay=true ("Tap to play" in the Now Bar).
    */
   private startAutoplayWatchdog(stepIndex = 0, elapsedMs = 0): void {
     this.clearAutoplayTimer();
@@ -842,16 +872,22 @@ export class CouchWavePlayerEngine implements PlayerEngine {
       }
 
       if (!this.muteFallbackAttemptedForLoad) {
+        // First time noticing stall while still unmuted: trigger muted fallback (which starts +1.5/4/8s watchdog).
         this.triggerMutedAutoplayFallback();
-      } else if (ytState === YTPlayerState.UNSTARTED || ytState === YTPlayerState.CUED) {
-        this.player.playVideo();
-        if (this.state.status !== 'blocked-autoplay') {
-          this.emit({ status: 'blocked-autoplay', muted: true });
-        }
+        return;
       }
 
-      if (stepIndex + 1 < this.autoplayCheckDelaysMs.length) {
+      const isFinalStep = stepIndex + 1 >= this.autoplayCheckDelaysMs.length;
+      if (!isFinalStep) {
+        // +1.5s: retry muted at live offset; +4s: fall back to startSeconds=0 because Chrome/YouTube
+        // rejects non-zero startSeconds on cold muted autoplay without an inside-iframe gesture.
+        this.reloadCurrentSlotMuted(stepIndex >= 1);
         this.startAutoplayWatchdog(stepIndex + 1, targetMs);
+      } else {
+        // +8s: exhausted bounded retries; surface "Tap to play" in the Now Bar.
+        this.awaitingPlaybackForLoad = false;
+        this.clearAutoplayTimer();
+        this.emit({ status: 'blocked-autoplay', muted: true, needsUserPlay: true });
       }
     }, delayMs);
   }
@@ -949,6 +985,7 @@ export class CouchWavePlayerEngine implements PlayerEngine {
         // Keep 'blocked-autoplay' until the user taps for sound or one-shot auto-unmute succeeds.
         this.emit({
           status: wasBlockedAutoplay ? 'blocked-autoplay' : 'playing',
+          needsUserPlay: false,
           position: this.safeCurrentTime(),
           errorCode: undefined,
           errorMessage: undefined,

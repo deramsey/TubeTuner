@@ -91,13 +91,21 @@ export function DevPlayerPage() {
           <button type="button" onClick={() => engineRef.current?.goLive()}>Back to Live</button>
           <button
             type="button"
-            onClick={() => engineRef.current?.setMuted(!(state?.muted ?? false))}
+            onClick={() => {
+              if (state?.needsUserPlay) {
+                engineRef.current?.resume();
+              } else {
+                engineRef.current?.setMuted(!(state?.muted ?? false));
+              }
+            }}
           >
-            {state?.status === 'blocked-autoplay'
-              ? 'Tap for sound'
-              : state?.muted
-                ? 'Unmute'
-                : 'Mute'}
+            {state?.needsUserPlay
+              ? 'Tap to play'
+              : state?.status === 'blocked-autoplay'
+                ? 'Tap for sound'
+                : state?.muted
+                  ? 'Unmute'
+                  : 'Mute'}
           </button>
         </div>
 
