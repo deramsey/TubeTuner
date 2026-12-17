@@ -562,9 +562,11 @@ export class CouchWavePlayerEngine implements PlayerEngine {
     this.goLive();
   }
 
-  /** Optional helper for full-screen overlays on small viewports (MVP.md §7.3). */
+  /** Optional helper for full-screen overlays on small viewports (MVP.md §7.3) or manual/sleep pause. */
   pause(): void {
     this.awaitingPlaybackForLoad = false;
+    this.pendingRejoinOnVisible = false;
+    this.clearHiddenPauseTimer();
     this.clearAutoplayTimer();
     this.clearAutoUnmuteTimers();
     this.player?.pauseVideo();
