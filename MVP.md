@@ -9,7 +9,7 @@
 | **Product owner** | Derek (final say on scope, naming, and all production deploys) |
 | **Project manager agent** | Claude Code |
 | **Hosting** | Cloudflare Workers (static assets + API + cron), deployed by Derek |
-| **Doc status** | v1.3 — 2026-12-17. This file is the source of truth. Changes go through the PM (Claude Code) and are logged in §17. |
+| **Doc status** | v1.4 — 2026-12-17. This file is the source of truth. Changes go through the PM (Claude Code) and are logged in §17. |
 
 ---
 
@@ -325,7 +325,8 @@ export interface PlayerEngine {
 - **Start Over:** play the current video from 0 (`mode='startover'`). At `ENDED`, return to live.
 - **Errors** (`onError` 2/5/100/101/150): `POST /api/report`, then immediately play the **next slot** from its beginning, with a toast "Skipped an unavailable video".
 - **Autoplay blocked:** if playback doesn't start within 1.5s, start muted and show a prominent **"Tap for sound"** button in the Now Bar, not on the player.
-- Pause playback when the tab is hidden for more than 30 minutes (configurable). Resume rejoins live.
+- **Visibility (RMF, v1.4):** never start or auto-advance a video while `document.hidden` or when the player is ≤50% visible (`IntersectionObserver`); pause immediately (or hold at the end) and **rejoin live on resume**. Keep the old 30-minute hidden pause as an upper bound only.
+- **Error 153 / referrer (v1.4):** set `referrerpolicy="strict-origin-when-cross-origin"` on the iframe. Treat error `153` as a configuration error, not an unavailable video: do **not** skip-loop; cap consecutive skips at 3 per tune, then show a "Can't play this channel right now" state in the Now Bar. Host is `https://www.youtube.com` (configurable); `iframe_api` is always loaded from `www.youtube.com` (TT-G6).
 
 ### 7.6 Local state (`localStorage`, key prefix `tt:`)
 
@@ -784,6 +785,7 @@ Statuses are tracked in `docs/TASKS.md`. Each task gets a branch, and DONE means
 | Date | Version | Change | By |
 |---|---|---|---|
 | 2026-12-17 | 1.0 | Initial MVP spec | Derek + Claude |
+| 2026-12-17 | 1.4 | Adopted TT-G6 early flags: RMF visibility rule and Error 153 handling in §7.5; player host `www.youtube.com`; free/ad-free guardrail for "independent value" review; creator-removal contact on `/about`. | PM |
 | 2026-12-17 | 1.3 | Launch lineup set to 75 channels with Derek's approval gate (D11); child-focused / minor-creator exclusion policy (D12). | Derek + Claude |
 | 2026-12-17 | 1.2 | Deploy via Cloudflare Workers Builds (no deploy.yml); Free plan budget (§10.5); workers.dev domain; API key steps; D8–D10. | Derek + Claude |
 | 2026-12-17 | 1.1 | Product renamed TubeTuner → **CouchWave** (D7, logo, R1 resolved). Technical names unchanged. | Derek + Claude |
