@@ -138,7 +138,10 @@ export class CouchWavePlayerEngine implements PlayerEngine {
   private readonly onToast?: (message: string) => void;
 
   private container: HTMLElement | null = null;
+  private mountNode: HTMLElement | null = null;
+  private observedElement: HTMLElement | null = null;
   private player: YTPlayer | null = null;
+  private playerReady = false;
   private mountPromise: Promise<void> | null = null;
   private destroyed = false;
 
@@ -237,18 +240,43 @@ export class CouchWavePlayerEngine implements PlayerEngine {
     }
   }
 
+  private createMountNode(container: HTMLElement): HTMLElement {
+    if (
+      typeof document === 'undefined' ||
+      typeof document.createElement !== 'function' ||
+      typeof container.appendChild !== 'function'
+    ) {
+      return container;
+    }
+    const target = document.createElement('div');
+    target.setAttribute?.('data-couchwave-player-target', '');
+    if (target.style) {
+      target.style.width = '100%';
+      target.style.height = '100%';
+    }
+    if (typeof container.replaceChildren === 'function') {
+      container.replaceChildren(target);
+    } else {
+      container.appendChild(target);
+    }
+    this.mountNode = target;
+    return target;
+  }
+
   async mount(el: HTMLElement): Promise<void> {
     if (this.destroyed) {
       throw new Error('Cannot mount a destroyed PlayerEngine');
     }
-    if (this.player && this.container === el) return;
+    if (this.playerReady && this.container === el) return;
     if (this.mountPromise) return this.mountPromise;
 
     this.container = el;
+    this.isPlayerVisible = true;
     if (this.ownsClock) {
       this.clock.start();
     }
 
+    // Observe the stable outer container; YT.Player replaces the inner target node with its iframe.
     this.setupVisibilityTracking(el);
 
     this.mountPromise = new Promise<void>((resolve, reject) => {
@@ -275,11 +303,14 @@ export class CouchWavePlayerEngine implements PlayerEngine {
           events: {
             onReady: ({ target }) => {
               this.player = target;
+              this.playerReady = true;
               this.configureIframeAttributes(target);
+              this.ensureObservingLiveElement(target);
               if (this.muted) {
                 target.mute();
               }
               this.startPolling();
+              this.recheckVisibility();
               resolve();
             },
             onStateChange: ({ data }) => {
@@ -292,9 +323,10 @@ export class CouchWavePlayerEngine implements PlayerEngine {
         };
 
         try {
+          const mountTarget = this.createMountNode(el);
           const instance = this.createPlayer
-            ? this.createPlayer(el, options)
-            : new YT!.Player(el, options);
+            ? this.createPlayer(mountTarget, options)
+            : new YT!.Player(mountTarget, options);
           this.player = instance;
           this.configureIframeAttributes(instance);
         } catch (err) {
@@ -343,6 +375,9 @@ export class CouchWavePlayerEngine implements PlayerEngine {
         (entries) => {
           const entry = entries[entries.length - 1];
           if (!entry) return;
+          const target = entry.target as HTMLElement | undefined;
+          // Ignore observations for a detached/replaced node (e.g. if YT.Player swapped it out).
+          if (target && 'isConnected' in target && target.isConnected === false) return;
           this.isPlayerVisible = entry.intersectionRatio > 0.5;
           if (this.isPlayerVisible) {
             this.maybeRejoinOnVisible();
@@ -352,7 +387,49 @@ export class CouchWavePlayerEngine implements PlayerEngine {
         },
         { threshold: [0, 0.5, 0.51, 1] },
       );
+      this.observedElement = el;
       this.intersectionObserver.observe(el);
+    }
+  }
+
+  private ensureObservingLiveElement(player: YTPlayer): void {
+    if (!this.intersectionObserver) return;
+    const container = this.container;
+    if (container && (!('isConnected' in container) || container.isConnected !== false)) {
+      if (this.observedElement !== container) {
+        this.intersectionObserver.disconnect();
+        this.observedElement = container;
+        this.intersectionObserver.observe(container);
+      }
+      return;
+    }
+    const iframe = player.getIframe?.();
+    if (iframe && (!('isConnected' in iframe) || iframe.isConnected !== false)) {
+      this.intersectionObserver.disconnect();
+      this.observedElement = iframe;
+      this.intersectionObserver.observe(iframe);
+    }
+  }
+
+  private recheckVisibility(): void {
+    const target = this.observedElement ?? this.container;
+    if (
+      !target ||
+      typeof target.getBoundingClientRect !== 'function' ||
+      typeof window === 'undefined' ||
+      window.innerWidth <= 0 ||
+      window.innerHeight <= 0
+    ) {
+      return;
+    }
+    const rect = target.getBoundingClientRect();
+    const area = rect.width * rect.height;
+    if (area <= 0) return;
+    const visibleW = Math.max(0, Math.min(rect.right, window.innerWidth) - Math.max(rect.left, 0));
+    const visibleH = Math.max(0, Math.min(rect.bottom, window.innerHeight) - Math.max(rect.top, 0));
+    this.isPlayerVisible = (visibleW * visibleH) / area > 0.5;
+    if (this.isPlayerVisible) {
+      this.maybeRejoinOnVisible();
     }
   }
 
@@ -421,7 +498,7 @@ export class CouchWavePlayerEngine implements PlayerEngine {
     this.pendingRejoinOnVisible = false;
     this.clearAutoplayTimer();
 
-    if (!this.player && this.mountPromise) {
+    if (!this.playerReady && this.mountPromise) {
       await this.mountPromise;
     }
     if (this.destroyed || seq !== this.tuneSeq) return;
@@ -795,13 +872,21 @@ export class CouchWavePlayerEngine implements PlayerEngine {
       this.clock.stop();
     }
     if (this.player) {
+      const iframe = this.player.getIframe?.();
       try {
         this.player.destroy();
       } catch {
         // Ignore teardown errors if the iframe was already detached.
       }
+      if (iframe && this.container && iframe.parentNode === this.container) {
+        iframe.remove?.();
+      }
       this.player = null;
     }
+    this.playerReady = false;
+    this.mountNode?.remove?.();
+    this.mountNode = null;
+    this.observedElement = null;
     this.container = null;
     this.subscribers.clear();
   }

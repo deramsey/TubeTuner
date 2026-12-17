@@ -446,4 +446,141 @@ describe('CouchWavePlayerEngine (MVP.md §7.5)', () => {
 
     ctx.engine.destroy();
   });
+
+  it('mounts YT.Player on a child node so replacing it never trips the IntersectionObserver (TT-G8)', async () => {
+    interface FakeNode {
+      style: Record<string, string>;
+      isConnected: boolean;
+      parentNode: FakeNode | null;
+      children: FakeNode[];
+      setAttribute: ReturnType<typeof vi.fn>;
+      getAttribute: () => string | null;
+      appendChild: (child: FakeNode) => FakeNode;
+      replaceChildren: (child: FakeNode) => void;
+      replaceWith: (next: FakeNode) => void;
+      remove: () => void;
+    }
+
+    const makeNode = (connected = false): FakeNode => {
+      const node: FakeNode = {
+        style: {},
+        isConnected: connected,
+        parentNode: null,
+        children: [],
+        setAttribute: vi.fn(),
+        getAttribute: () => null,
+        appendChild(child) {
+          child.parentNode = node;
+          child.isConnected = node.isConnected;
+          node.children.push(child);
+          return child;
+        },
+        replaceChildren(child) {
+          for (const prev of node.children) {
+            prev.parentNode = null;
+            prev.isConnected = false;
+          }
+          node.children = [];
+          node.appendChild(child);
+        },
+        replaceWith(next) {
+          const parent = node.parentNode;
+          if (!parent) return;
+          const idx = parent.children.indexOf(node);
+          if (idx >= 0) parent.children[idx] = next;
+          next.parentNode = parent;
+          next.isConnected = parent.isConnected;
+          node.parentNode = null;
+          node.isConnected = false;
+        },
+        remove() {
+          const parent = node.parentNode;
+          if (!parent) return;
+          parent.children = parent.children.filter((c) => c !== node);
+          node.parentNode = null;
+          node.isConnected = false;
+        },
+      };
+      return node;
+    };
+
+    const observed: FakeNode[] = [];
+    let ioCallback: ((entries: Array<{ target: FakeNode; intersectionRatio: number }>) => void) | null = null;
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(cb: (entries: Array<{ target: FakeNode; intersectionRatio: number }>) => void) {
+          ioCallback = cb;
+        }
+        observe(el: FakeNode) {
+          observed.push(el);
+        }
+        disconnect() {}
+      },
+    );
+    vi.stubGlobal('document', {
+      visibilityState: 'visible',
+      createElement: () => makeNode(false),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    });
+
+    const outerContainer = makeNode(true);
+    let passedToYt: FakeNode | null = null;
+    let triggerReadyLater!: () => void;
+    let loadCallsBeforeReady = 0;
+    let readyFired = false;
+
+    const baseMs = 1_700_000_000_000;
+    const now = baseMs + 60_000;
+    const clock = new ServerClock({
+      nowFn: () => now,
+      perfNowFn: () => 0,
+      fetchFn: async () => new Response(JSON.stringify({ now }), { status: 200 }),
+    });
+    await clock.sync();
+
+    let harness!: FakePlayerHarness;
+    const engine = createPlayerEngine({
+      clock,
+      origin: 'https://couchwave.example',
+      fetchSchedule: async (ch) => makeSchedule(ch, baseMs),
+      createPlayer: (el, opts) => {
+        passedToYt = el as unknown as FakeNode;
+        const fakeIframe = makeNode(false);
+        // Simulate real YT.Player replacing the passed element with its iframe
+        passedToYt.replaceWith(fakeIframe);
+        // Even if an observer emits ratio 0 for the now-detached node, it must be ignored
+        ioCallback?.([{ target: passedToYt, intersectionRatio: 0 }]);
+
+        harness = createFakePlayer(opts);
+        harness.player.loadVideoById = vi.fn(() => {
+          if (!readyFired) loadCallsBeforeReady += 1;
+        });
+        triggerReadyLater = () => {
+          readyFired = true;
+          harness.triggerReady();
+        };
+        return harness.player;
+      },
+    });
+
+    const mountPromise = engine.mount(outerContainer as unknown as HTMLElement);
+    // Calling tune() while onReady has not fired yet must wait for onReady
+    const tunePromise = engine.tune(101);
+    await Promise.resolve();
+    expect(loadCallsBeforeReady).toBe(0);
+
+    triggerReadyLater();
+    await mountPromise;
+    await tunePromise;
+
+    expect(passedToYt).not.toBeNull();
+    expect(passedToYt).not.toBe(outerContainer);
+    expect(observed).toEqual([outerContainer]);
+    expect(outerContainer.isConnected).toBe(true);
+    expect(harness.player.loadVideoById).toHaveBeenCalledTimes(1);
+    expect(loadCallsBeforeReady).toBe(0);
+    engine.destroy();
+  });
 });
