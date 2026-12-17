@@ -1,0 +1,76 @@
+import type { ClassifyConfig } from '../youtube';
+
+export const MS_PER_DAY = 86_400_000;
+
+export interface IngestEnvVars {
+  REGION?: string;
+  MIN_DURATION_SEC?: string | number;
+  MAX_DURATION_SEC?: string | number;
+  MIN_ELIGIBLE_VIDEOS?: string | number;
+  MAX_VIDEOS_PER_CHANNEL?: string | number;
+  INGEST_BATCH_SIZE?: string | number;
+  INGEST_MAX_PAGES_PER_TICK?: string | number;
+  DAILY_QUOTA_STOP?: string | number;
+  REFRESH_STALE_DAYS?: string | number;
+  REFRESH_EXPIRE_DAYS?: string | number;
+  REFRESH_MAX_VIDEOS?: string | number;
+  REFRESH_MAX_CHANNELS?: string | number;
+}
+
+export interface IngestConfig {
+  classify: ClassifyConfig;
+  minEligibleVideos: number;
+  maxVideosPerChannel: number;
+  batchSize: number;
+  /** Cap playlist pages per channel per tick to stay inside Workers Free 50 subrequest / 50 D1 query limits. */
+  maxPagesPerTick: number;
+  dailyQuotaStop: number;
+  refreshStaleDays: number;
+  refreshExpireDays: number;
+  refreshMaxVideos: number;
+  refreshMaxChannels: number;
+  now: () => number;
+}
+
+function parsePositiveInt(value: string | number | undefined, fallback: number): number {
+  if (typeof value === 'number' && Number.isFinite(value) && value >= 0) {
+    return Math.floor(value);
+  }
+  if (typeof value === 'string') {
+    const parsed = Number.parseInt(value, 10);
+    if (Number.isFinite(parsed) && parsed >= 0) return parsed;
+  }
+  return fallback;
+}
+
+export function resolveIngestConfig(
+  env: IngestEnvVars = {},
+  overrides: Partial<IngestConfig> = {},
+): IngestConfig {
+  const base: IngestConfig = {
+    classify: {
+      region: (env.REGION ?? 'US').toUpperCase(),
+      minDurationSec: parsePositiveInt(env.MIN_DURATION_SEC, 181),
+      maxDurationSec: parsePositiveInt(env.MAX_DURATION_SEC, 7_200),
+    },
+    minEligibleVideos: parsePositiveInt(env.MIN_ELIGIBLE_VIDEOS, 25),
+    maxVideosPerChannel: parsePositiveInt(env.MAX_VIDEOS_PER_CHANNEL, 500),
+    batchSize: parsePositiveInt(env.INGEST_BATCH_SIZE, 1),
+    maxPagesPerTick: parsePositiveInt(env.INGEST_MAX_PAGES_PER_TICK, 5),
+    dailyQuotaStop: parsePositiveInt(env.DAILY_QUOTA_STOP, 8_000),
+    refreshStaleDays: parsePositiveInt(env.REFRESH_STALE_DAYS, 25),
+    refreshExpireDays: parsePositiveInt(env.REFRESH_EXPIRE_DAYS, 30),
+    refreshMaxVideos: parsePositiveInt(env.REFRESH_MAX_VIDEOS, 150),
+    refreshMaxChannels: parsePositiveInt(env.REFRESH_MAX_CHANNELS, 5),
+    now: () => Date.now(),
+  };
+
+  return {
+    ...base,
+    ...overrides,
+    classify: {
+      ...base.classify,
+      ...overrides.classify,
+    },
+  };
+}

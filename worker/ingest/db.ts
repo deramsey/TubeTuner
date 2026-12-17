@@ -1,0 +1,361 @@
+import type { ChannelStatus } from '../../shared/contract';
+import type { ExcludeReason, YouTubeChannel } from '../youtube';
+
+/** D1 allows at most 100 bound parameters per query. 9 cols × 10 rows = 90 params. */
+const VIDEO_UPSERT_CHUNK_SIZE = 10;
+const ID_IN_CHUNK_SIZE = 50;
+
+export interface ChannelRow {
+  id: string;
+  number: number;
+  handle: string | null;
+  title: string;
+  avatar_url: string | null;
+  uploads_playlist_id: string;
+  primary_genre: string;
+  enabled: number;
+  status: ChannelStatus;
+  eligible_count: number;
+  ingest_cursor: string | null;
+  last_ingested_at: number | null;
+  last_refreshed_at: number | null;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface VideoUpsertRow {
+  id: string;
+  channelId: string;
+  title: string;
+  thumbnailUrl: string;
+  durationSec: number;
+  publishedAt: number | null;
+  eligible: boolean;
+  excludeReason: ExcludeReason | null;
+  lastCheckedAt: number;
+  resetReports?: boolean;
+}
+
+export interface RefreshCandidateRow {
+  id: string;
+  channel_id: string;
+  report_count: number;
+  last_checked_at: number;
+}
+
+export async function selectStaleChannels(db: D1Database, limit: number): Promise<ChannelRow[]> {
+  if (limit <= 0) return [];
+  const res = await db
+    .prepare(
+      `SELECT * FROM channels
+       WHERE enabled = 1 AND status != 'disabled'
+       ORDER BY
+         CASE WHEN ingest_cursor IS NOT NULL THEN 0 ELSE 1 END ASC,
+         CASE WHEN last_ingested_at IS NULL THEN 0 ELSE 1 END ASC,
+         last_ingested_at ASC,
+         created_at ASC
+       LIMIT ?`,
+    )
+    .bind(limit)
+    .all<ChannelRow>();
+  return res.results;
+}
+
+export async function getChannelRow(db: D1Database, channelId: string): Promise<ChannelRow | null> {
+  return db.prepare('SELECT * FROM channels WHERE id = ?').bind(channelId).first<ChannelRow>();
+}
+
+export async function countChannelVideos(db: D1Database, channelId: string): Promise<number> {
+  const row = await db
+    .prepare('SELECT COUNT(*) AS count FROM videos WHERE channel_id = ?')
+    .bind(channelId)
+    .first<{ count: number }>();
+  return row?.count ?? 0;
+}
+
+export async function countEligibleVideos(db: D1Database, channelId: string): Promise<number> {
+  const row = await db
+    .prepare('SELECT COUNT(*) AS count FROM videos WHERE channel_id = ? AND eligible = 1')
+    .bind(channelId)
+    .first<{ count: number }>();
+  return row?.count ?? 0;
+}
+
+export async function findExistingVideoIds(
+  db: D1Database,
+  channelId: string,
+  ids: readonly string[],
+): Promise<Set<string>> {
+  const found = new Set<string>();
+  for (let i = 0; i < ids.length; i += ID_IN_CHUNK_SIZE) {
+    const chunk = ids.slice(i, i + ID_IN_CHUNK_SIZE);
+    const placeholders = chunk.map(() => '?').join(', ');
+    const res = await db
+      .prepare(`SELECT id FROM videos WHERE channel_id = ? AND id IN (${placeholders})`)
+      .bind(channelId, ...chunk)
+      .all<{ id: string }>();
+    for (const row of res.results) {
+      found.add(row.id);
+    }
+  }
+  return found;
+}
+
+export async function upsertVideos(db: D1Database, rows: readonly VideoUpsertRow[]): Promise<void> {
+  if (rows.length === 0) return;
+
+  const statements: D1PreparedStatement[] = [];
+  for (let i = 0; i < rows.length; i += VIDEO_UPSERT_CHUNK_SIZE) {
+    const chunk = rows.slice(i, i + VIDEO_UPSERT_CHUNK_SIZE);
+    const resetReports = chunk.every((r) => r.resetReports === true);
+    const placeholders = chunk.map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?)').join(', ');
+    const params: unknown[] = [];
+    for (const r of chunk) {
+      params.push(
+        r.id,
+        r.channelId,
+        r.title,
+        r.thumbnailUrl,
+        r.durationSec,
+        r.publishedAt,
+        r.eligible ? 1 : 0,
+        r.excludeReason,
+        r.lastCheckedAt,
+      );
+    }
+
+    const reportClause = resetReports ? ', report_count = 0' : '';
+    const sql = `INSERT INTO videos
+      (id, channel_id, title, thumbnail_url, duration_sec, published_at, eligible, exclude_reason, last_checked_at)
+      VALUES ${placeholders}
+      ON CONFLICT(id) DO UPDATE SET
+        title = excluded.title,
+        thumbnail_url = excluded.thumbnail_url,
+        duration_sec = excluded.duration_sec,
+        published_at = excluded.published_at,
+        eligible = excluded.eligible,
+        exclude_reason = excluded.exclude_reason,
+        last_checked_at = excluded.last_checked_at${reportClause}`;
+
+    statements.push(db.prepare(sql).bind(...params));
+  }
+
+  await db.batch(statements);
+}
+
+export async function deleteVideosByIds(db: D1Database, ids: readonly string[]): Promise<number> {
+  if (ids.length === 0) return 0;
+  let deleted = 0;
+  const statements: D1PreparedStatement[] = [];
+  for (let i = 0; i < ids.length; i += ID_IN_CHUNK_SIZE) {
+    const chunk = ids.slice(i, i + ID_IN_CHUNK_SIZE);
+    const placeholders = chunk.map(() => '?').join(', ');
+    statements.push(db.prepare(`DELETE FROM videos WHERE id IN (${placeholders})`).bind(...chunk));
+  }
+  const results = await db.batch(statements);
+  for (const res of results) {
+    deleted += res.meta.changes ?? 0;
+  }
+  return deleted;
+}
+
+export async function deleteExpiredVideos(
+  db: D1Database,
+  expireBeforeMs: number,
+): Promise<{ deletedCount: number; affectedChannelIds: string[] }> {
+  const affectedRes = await db
+    .prepare('SELECT DISTINCT channel_id FROM videos WHERE last_checked_at <= ?')
+    .bind(expireBeforeMs)
+    .all<{ channel_id: string }>();
+  const affectedChannelIds = affectedRes.results.map((r) => r.channel_id);
+  if (affectedChannelIds.length === 0) {
+    return { deletedCount: 0, affectedChannelIds: [] };
+  }
+
+  const delRes = await db
+    .prepare('DELETE FROM videos WHERE last_checked_at <= ?')
+    .bind(expireBeforeMs)
+    .run();
+
+  return {
+    deletedCount: delRes.meta.changes ?? 0,
+    affectedChannelIds,
+  };
+}
+
+export async function selectVideosForRefresh(
+  db: D1Database,
+  staleBeforeMs: number,
+  limit: number,
+): Promise<RefreshCandidateRow[]> {
+  if (limit <= 0) return [];
+  const res = await db
+    .prepare(
+      `SELECT id, channel_id, report_count, last_checked_at
+       FROM videos
+       WHERE report_count > 0 OR last_checked_at <= ?
+       ORDER BY
+         CASE WHEN report_count > 0 THEN 0 ELSE 1 END ASC,
+         report_count DESC,
+         last_checked_at ASC
+       LIMIT ?`,
+    )
+    .bind(staleBeforeMs, limit)
+    .all<RefreshCandidateRow>();
+  return res.results;
+}
+
+export async function selectStaleChannelsForMetadataRefresh(
+  db: D1Database,
+  staleBeforeMs: number,
+  limit: number,
+): Promise<ChannelRow[]> {
+  if (limit <= 0) return [];
+  const res = await db
+    .prepare(
+      `SELECT * FROM channels
+       WHERE enabled = 1 AND (last_refreshed_at IS NULL OR last_refreshed_at <= ?)
+       ORDER BY
+         CASE WHEN last_refreshed_at IS NULL THEN 0 ELSE 1 END ASC,
+         last_refreshed_at ASC
+       LIMIT ?`,
+    )
+    .bind(staleBeforeMs, limit)
+    .all<ChannelRow>();
+  return res.results;
+}
+
+export async function updateChannelAfterIngest(
+  db: D1Database,
+  params: {
+    channelId: string;
+    status: ChannelStatus;
+    eligibleCount: number;
+    ingestCursor: string | null;
+    completed: boolean;
+    now: number;
+  },
+): Promise<void> {
+  if (params.completed) {
+    await db
+      .prepare(
+        `UPDATE channels
+         SET status = ?, eligible_count = ?, ingest_cursor = ?, last_ingested_at = ?, last_refreshed_at = ?, updated_at = ?
+         WHERE id = ?`,
+      )
+      .bind(
+        params.status,
+        params.eligibleCount,
+        params.ingestCursor,
+        params.now,
+        params.now,
+        params.now,
+        params.channelId,
+      )
+      .run();
+  } else {
+    await db
+      .prepare(
+        `UPDATE channels
+         SET status = ?, eligible_count = ?, ingest_cursor = ?, updated_at = ?
+         WHERE id = ?`,
+      )
+      .bind(
+        params.status,
+        params.eligibleCount,
+        params.ingestCursor,
+        params.now,
+        params.channelId,
+      )
+      .run();
+  }
+}
+
+export async function updateChannelCursorAndTimestamp(
+  db: D1Database,
+  channelId: string,
+  ingestCursor: string | null,
+  now: number,
+): Promise<void> {
+  await db
+    .prepare('UPDATE channels SET ingest_cursor = ?, updated_at = ? WHERE id = ?')
+    .bind(ingestCursor, now, channelId)
+    .run();
+}
+
+export async function updateChannelMetadata(
+  db: D1Database,
+  channel: YouTubeChannel,
+  now: number,
+): Promise<void> {
+  await db
+    .prepare(
+      `UPDATE channels
+       SET handle = ?, title = ?, avatar_url = ?, uploads_playlist_id = ?, last_refreshed_at = ?, updated_at = ?
+       WHERE id = ?`,
+    )
+    .bind(
+      channel.handle,
+      channel.title,
+      channel.avatarUrl,
+      channel.uploadsPlaylistId,
+      now,
+      now,
+      channel.id,
+    )
+    .run();
+}
+
+export async function recomputeChannelStatus(
+  db: D1Database,
+  channelId: string,
+  minEligibleVideos: number,
+  now: number,
+): Promise<{ eligibleCount: number; status: ChannelStatus } | null> {
+  const channel = await getChannelRow(db, channelId);
+  if (!channel) return null;
+
+  const eligibleCount = await countEligibleVideos(db, channelId);
+  let status: ChannelStatus = channel.status;
+  if (channel.enabled === 0) {
+    status = 'disabled';
+  } else if (eligibleCount >= minEligibleVideos) {
+    status = 'live';
+  } else if (channel.ingest_cursor === null && channel.last_ingested_at !== null) {
+    status = 'insufficient';
+  }
+
+  await db
+    .prepare('UPDATE channels SET eligible_count = ?, status = ?, updated_at = ? WHERE id = ?')
+    .bind(eligibleCount, status, now, channelId)
+    .run();
+
+  return { eligibleCount, status };
+}
+
+export async function writeIngestLog(
+  db: D1Database,
+  entry: {
+    at: number;
+    channelId: string | null;
+    job: 'ingest' | 'refresh' | 'manual_refresh';
+    units: number;
+    ok: boolean;
+    message: string;
+  },
+): Promise<void> {
+  await db
+    .prepare(
+      `INSERT INTO ingest_log (at, channel_id, job, units, ok, message)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+    )
+    .bind(
+      entry.at,
+      entry.channelId,
+      entry.job,
+      entry.units,
+      entry.ok ? 1 : 0,
+      entry.message.slice(0, 500),
+    )
+    .run();
+}
