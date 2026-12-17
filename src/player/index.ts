@@ -9,6 +9,7 @@ export {
   type PlayerEngine,
   type PlayerEngineOptions,
   type PlayerFactory,
+  type SlotCreator,
 } from './engine';
 export {
   loadYouTubeIframeApi,
