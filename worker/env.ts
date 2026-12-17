@@ -9,6 +9,8 @@ export interface Bindings {
   INGEST_BATCH_SIZE: string;
   DAILY_QUOTA_STOP: string;
   SCHEDULE_SALT: string;
+  FEATURE_MIX_CHANNELS?: string;
+  MIX_MIN_CHANNELS?: string;
   YOUTUBE_API_KEY?: string;
   ADMIN_TOKEN?: string;
   SESSION_SECRET?: string;

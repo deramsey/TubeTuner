@@ -45,6 +45,9 @@ export async function validateGenres(db: D1Database, number: number, primary: st
   `).bind(JSON.stringify(slugs)).all<{ slug: string; number_block: number }>();
   if (results.length !== slugs.length) throw new ApiException(400, 'UNKNOWN_GENRE', 'Select existing genres');
   const block = results.find((row) => row.slug === primary)!.number_block;
+  if (number === block) {
+    throw new ApiException(400, 'MIX_NUMBER_RESERVED', 'The first channel number in a genre block is reserved for its Mix');
+  }
   if (number < block || number >= block + 100) {
     throw new ApiException(400, 'INVALID_NUMBER_BLOCK', 'Channel number must be in the primary genre’s block');
   }
