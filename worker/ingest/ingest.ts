@@ -527,7 +527,7 @@ export interface ScheduledIngestEnv extends IngestEnvVars {
 /** Convenience entry for `worker/index.ts` cron `*\/10 * * * *`. */
 export async function runScheduledIngest(
   env: ScheduledIngestEnv,
-  fetchFn: typeof fetch = fetch,
+  fetchFn: typeof fetch = (input, init) => fetch(input, init),
 ): Promise<IngestTickResult | null> {
   if (!env.YOUTUBE_API_KEY) {
     console.warn('Skipping ingestTick: YOUTUBE_API_KEY is not configured');
@@ -545,7 +545,7 @@ export async function runScheduledIngest(
 /** Convenience entry for `worker/index.ts` cron `30 3 * * *`. */
 export async function runScheduledRefresh(
   env: ScheduledIngestEnv,
-  fetchFn: typeof fetch = fetch,
+  fetchFn: typeof fetch = (input, init) => fetch(input, init),
 ): Promise<RefreshTickResult | null> {
   if (!env.YOUTUBE_API_KEY) {
     console.warn('Skipping refreshTick: YOUTUBE_API_KEY is not configured');
