@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import type { AdminChannel, Genre } from '../../shared/contract';
+import type { AdminChannel } from '../../shared/contract';
 import { Button, Card, ChannelBadge, Chip, ProgressBar } from '../components';
+import { AdminGenres, type AdminGenre } from '../components/AdminGenres';
 import { IngestWarning } from '../components/IngestWarning';
 import { ApiRequestError, apiJson, apiRequest, jsonBody } from '../lib/api';
 
@@ -62,7 +63,7 @@ export default function Admin() {
   const [busy, setBusy] = useState('');
   const [token, setToken] = useState('');
   const [channels, setChannels] = useState<AdminChannel[]>([]);
-  const [genres, setGenres] = useState<Genre[]>([]);
+  const [genres, setGenres] = useState<AdminGenre[]>([]);
   const [ingest, setIngest] = useState<IngestData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [edits, setEdits] = useState<Record<string, ChannelEdit>>({});
@@ -76,7 +77,7 @@ export default function Admin() {
     try {
       const [nextChannels, nextGenres, nextIngest] = await Promise.all([
         apiJson<AdminChannel[]>('/api/admin/channels'),
-        apiJson<Genre[]>('/api/admin/genres'),
+        apiJson<AdminGenre[]>('/api/admin/genres'),
         apiJson<IngestData>('/api/admin/ingest'),
       ]);
       if (!isActive()) return;
@@ -254,6 +255,8 @@ export default function Admin() {
       </header>
       {error && <div className="route-error" role="alert"><p>{error}</p></div>}
       {loading && <p className="loading-inline" role="status">Refreshing admin data…</p>}
+
+      <AdminGenres genres={genres} channels={channels} onChange={setGenres} />
 
       <section className="admin-section" aria-labelledby="channels-heading">
         <div className="section-heading"><div><span className="guide-header__kicker">{channels.length} CHANNELS</span><h2 id="channels-heading">Channel lineup</h2></div></div>

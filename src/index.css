@@ -363,6 +363,20 @@ body.tv-mode .sleep-control select { min-height: 48px; }
 .admin-section { min-width: 0; }
 .admin-section > .section-heading { margin-bottom: 14px; }
 .admin-section h2, .admin-add h2 { margin: 4px 0 16px; font: 600 24px var(--font-display); }
+.admin-genre-list { display: grid; gap: 10px; }
+.admin-genre-item, .admin-genre-add { padding: 16px; }
+.admin-genre-add { margin-top: 14px; }
+.admin-genre-item h3, .admin-genre-add h3 { margin: 0; font: 600 18px var(--font-display); }
+.admin-genre-summary { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.admin-genre-summary > div:nth-child(2) { flex: 1 1 200px; min-width: 0; }
+.admin-genre-summary p, .admin-genre-hint { margin: 4px 0 0; color: var(--color-muted); }
+.admin-genre-form { display: grid; justify-items: start; gap: 12px; margin-top: 16px; }
+.admin-genre-fields { width: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 12px; }
+.admin-genre-fields label { min-width: 0; display: grid; gap: 6px; color: var(--color-muted); font-size: 13px; }
+.admin-genre-fields input, .admin-genre-fields select { width: 100%; }
+.admin-genre-color { min-width: 0; display: flex; gap: 8px; }
+.admin-genre-color input[type="color"] { flex: 0 0 44px; width: 44px; padding: 4px; cursor: pointer; }
+.admin-genre-preview { display: flex; align-items: center; gap: 10px; color: var(--color-muted); }
 .admin-table-wrap { max-width: 100%; overflow-x: auto; border: 1px solid var(--color-line); border-radius: 14px; background: rgb(18 22 33 / 82%); }
 .admin-table { width: 100%; min-width: 1120px; border-collapse: collapse; text-align: left; }
 .admin-table th { position: sticky; top: 0; padding: 13px 12px; background: var(--color-elevated); color: var(--color-muted); font: 600 11px var(--font-mono); letter-spacing: 0.07em; text-transform: uppercase; }
