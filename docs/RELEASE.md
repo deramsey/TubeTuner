@@ -68,10 +68,21 @@ Proceed with the deploy only after the migration command succeeds. D1 migrations
 ## Seed and ingest runbook
 
 1. **Approve the lineup.** Gemini runs `npx tsx seed/verify-seed.ts` with the restricted local YouTube key to produce the candidate `seed/channels.json` and `docs/handoffs/TT-G2-seed-report.md`. Derek approves the final lineup and any replacements before the approved seed is applied to production. The verifier output alone is a candidate list.
-2. **Rehearse locally.** With the approved seed JSON and `.dev.vars` in the local worktree, run `npm run db:migrate:local`, then `npm run seed:local`. The seed script regenerates `seed/seed.sql` from the JSON and applies idempotent upserts. Review the generated SQL before a production run. Use `npm run dev` for the UI, or the scheduled-handler commands below to test one ingest tick, a refresh, and a schedule prewarm.
-3. **Apply the production seed.** After the production migration and runtime secrets are in place, Derek runs `npm run seed:remote` from the approved release checkout. Rerun only with the intended approved lineup and genre data because the generated upserts update existing channels.
+2. **Rehearse locally.** With the approved seed JSON and `.dev.vars` in the local worktree, run `npm run db:migrate:local`, then `npm run seed:local`. The seed script regenerates `seed/seed.sql` from the JSON and adds missing rows. It preserves existing genre metadata, creator settings, and genre assignments. Review the generated SQL before a production run. Use `npm run dev` for the UI, or the scheduled-handler commands below to test one ingest tick, a refresh, and a schedule prewarm.
+3. **Apply the production seed.** After the production migration and runtime secrets are in place, Derek runs `npm run seed:remote` from the approved release checkout. A normal rerun adds missing entries while preserving admin edits.
 4. **Watch ingestion.** Sign in to `/admin` on the deployed hostname and check the Ingest panel for the quota meter, recent jobs, and flagged videos. Ingest runs every 10 minutes with one channel per tick by default. Allow at least 12.5 hours for the first pass across 75 channels, with extra time for resumable backfills. Channels become live at 25 eligible videos by default. Review `insufficient` channels and their exclusion summaries, and use ingest logs to investigate channels in `error`.
 5. **Verify the live release.** Check that `/api/time` returns server time, `/api/lineup` lists live channels, and the guide shows a current and upcoming slot. Tune into an approved channel and confirm playback, Start Over, and Back to Live. Check the Worker’s scheduled logs for the nightly refresh and tomorrow’s schedule prewarm. The YouTube quota hard stop is 8,000 units per Pacific day. If it is reached, check the ledger and resume after the Pacific-day reset.
+
+### Explicit seed reset
+
+Derek may explicitly restore the seed configuration for seed-listed genres and creators. Reset mode overwrites their seed-managed metadata and replaces those creators' genre assignments with the seed assignments, including removing custom assignments. It leaves genre rows outside the seed list in place. Generate and review the reset SQL, then apply that exact file to the intended database.
+
+```sh
+npm run seed:build -- --reset
+npx wrangler d1 execute tubetuner --local --file seed/seed.sql
+```
+
+Use `--remote` in place of `--local` only when Derek intends a production reset. The normal seed scripts regenerate the insert-only file before applying it.
 
 ### Admin-created genres and Mix visibility
 
