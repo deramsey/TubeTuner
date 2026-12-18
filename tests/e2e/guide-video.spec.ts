@@ -142,3 +142,26 @@ test('phone Guide switches between Now / Next cards and the timeline', async ({ 
   await page.getByRole('button', { name: 'Now / Next', exact: true }).click();
   await expect(page.locator('.guide-card').first()).toBeVisible();
 });
+
+test('desktop Guide shows multiple complete rows without page scrolling', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-1440', 'Desktop viewport sizing');
+  for (const { width, height, rows } of [{ width: 1440, height: 900, rows: 5 }, { width: 1280, height: 720, rows: 4 }]) {
+    await page.setViewportSize({ width, height });
+    await page.goto('/guide?fixtures=1');
+    await expect(page.getByRole('grid', { name: 'Channel guide' })).toBeVisible();
+    const layout = await page.evaluate(() => {
+      const player = document.querySelector('[data-testid="player-stage"]')!.getBoundingClientRect();
+      const rows = Array.from(document.querySelectorAll('.guide-row'), (row) => row.getBoundingClientRect());
+      return {
+        playerWidth: player.width,
+        playerHeight: player.height,
+        visibleRows: rows.filter((row) => row.top >= 0 && row.bottom <= innerHeight).length,
+        scrollY,
+      };
+    });
+    expect(layout.scrollY).toBe(0);
+    expect(layout.playerWidth).toBeLessThanOrEqual(520);
+    expect(layout.playerHeight).toBeGreaterThanOrEqual(200);
+    expect(layout.visibleRows).toBeGreaterThanOrEqual(rows);
+  }
+});
