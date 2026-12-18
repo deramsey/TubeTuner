@@ -1,0 +1,97 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Page } from '@playwright/test';
+
+const now = Date.parse('2025-01-01T12:00:00Z');
+const minute = 60_000;
+const channels = [100, 101, 102].map((number) => ({
+  id: `channel-${number}`, number, title: number === 100 ? 'Science Mix' : `Channel ${number}`,
+  kind: number === 100 ? 'mix' : 'creator', avatarUrl: '', primaryGenre: 'science',
+  genres: ['science'], youtubeUrl: '',
+}));
+
+function slot(title: string, start: number, end: number, creator = false) {
+  return {
+    videoId: title, title, thumbnailUrl: '', start: now + start * minute, end: now + end * minute,
+    ...(creator ? { creator: { channelId: 'creator', channelNumber: 101, title: 'The Creator' } } : {}),
+  };
+}
+
+async function setup(page: Page) {
+  await page.clock.setFixedTime(now);
+  await page.route('**/api/time', (route) => route.fulfill({ json: { now } }));
+  await page.route('**/api/lineup', (route) => route.fulfill({ json: {
+    version: 'test', channels,
+    genres: [{ slug: 'science', name: 'Science', color: '#22D3EE', icon: 'atom', numberBlock: 100 }],
+  } }));
+  await page.route('**/api/guide?**', (route) => route.fulfill({ json: { rows: [
+    { channelNumber: 100, slots: [
+      slot('Past edge', -60, -20), slot('Short one', -20, -10),
+      slot('Short two', -10, 0), slot('Long live program', 0, 90, true),
+      slot('Future edge', 90, 210),
+    ] },
+    { channelNumber: 101, slots: [
+      slot('First other', -30, 10), slot('Overlapping other', 10, 60), slot('Last other', 60, 180),
+    ] },
+    { channelNumber: 102, slots: [
+      slot('Third earlier', -30, 40), slot('Third overlapping', 40, 100), slot('Third later', 100, 180),
+    ] },
+  ] } }));
+  await page.goto('/guide');
+  await expect(page.getByRole('gridcell', { name: /Long live program/ })).toHaveCount(1);
+}
+
+test('program durations and clipped edges use the shared timeline', async ({ page }) => {
+  await setup(page);
+  const row = page.locator('.guide-row').first();
+  const rulerWidth = (await page.locator('.guide-time-cell').first().boundingBox())!.width;
+  const long = row.getByRole('gridcell', { name: /Long live program/ });
+  const shortOne = row.getByRole('gridcell', { name: /Short one/ });
+  const shortTwo = row.getByRole('gridcell', { name: /Short two/ });
+  const past = row.getByRole('gridcell', { name: /Past edge/ });
+  const future = row.getByRole('gridcell', { name: /Future edge/ });
+  const box = async (locator: typeof long) => (await locator.boundingBox())!;
+  expect((await box(long)).width).toBeCloseTo(rulerWidth * 3, 0);
+  expect((await box(shortOne)).width + (await box(shortTwo)).width).toBeLessThan(rulerWidth);
+  expect((await box(shortTwo)).x).toBeCloseTo((await box(shortOne)).x + (await box(shortOne)).width, 0);
+  expect((await box(past)).width).toBeCloseTo(rulerWidth / 3, 0);
+  expect((await box(future)).width).toBeCloseTo(rulerWidth * 3, 0);
+  await expect(past).toHaveClass(/guide-slot--compact/);
+  await expect(past).toHaveAccessibleName(/Past edge/);
+  await expect(long).toContainText('From The Creator');
+  const violations = await new AxeBuilder({ page }).analyze();
+  expect(violations.violations).toEqual([]);
+});
+
+test('arrows move between programs and preserve time across rows', async ({ page }) => {
+  await setup(page);
+  const shortOne = page.getByRole('gridcell', { name: /Short one/ });
+  const shortTwo = page.getByRole('gridcell', { name: /Short two/ });
+  const long = page.getByRole('gridcell', { name: /Long live program/ });
+  await shortOne.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(shortTwo).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(long).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('gridcell', { name: /Overlapping other/ })).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('gridcell', { name: /Third overlapping/ })).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowUp');
+  await expect(long).toBeFocused();
+  await page.keyboard.press('End');
+  await expect(page.getByRole('gridcell', { name: /Future edge/ })).toBeFocused();
+  await page.keyboard.press('Home');
+  await expect(page.locator('[data-row="0"][data-col="0"]')).toBeFocused();
+});
+
+test('live program tunes and another program opens channel detail', async ({ page }) => {
+  await setup(page);
+  await page.getByRole('gridcell', { name: /Future edge/ }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/channel\/100/);
+  await page.goto('/guide');
+  await page.getByRole('gridcell', { name: /Long live program/ }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/c\/100/);
+});

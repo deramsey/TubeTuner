@@ -19,10 +19,23 @@ test('phone Guide touch scroll keeps the ruler and rows aligned and Now resets b
   await expect.poll(() => grid.evaluate((element) => element.scrollLeft)).toBeGreaterThan(180);
   const alignment = await grid.evaluate((element) => {
     const ruler = element.querySelectorAll('.guide-time-cell')[1]!.getBoundingClientRect();
-    const cell = element.querySelector<HTMLElement>('[data-row="0"][data-col="2"]')!.getBoundingClientRect();
-    return Math.abs(ruler.left - cell.left);
+    const programs = element.querySelector<HTMLElement>('.guide-programs')!.getBoundingClientRect();
+    return Math.abs(ruler.left - programs.left - ruler.width);
   });
   expect(alignment).toBeLessThan(1);
+  await grid.evaluate((element) => new Promise<void>((resolve) => {
+    let previous = element.scrollLeft;
+    let stableSince = performance.now();
+    const check = () => {
+      if (element.scrollLeft !== previous) {
+        previous = element.scrollLeft;
+        stableSince = performance.now();
+      }
+      if (performance.now() - stableSince >= 150) resolve();
+      else requestAnimationFrame(check);
+    };
+    requestAnimationFrame(check);
+  }));
   await page.getByRole('button', { name: 'Now', exact: true }).click();
   await expect.poll(() => grid.evaluate((element) => element.scrollLeft)).toBe(180);
   await expect(grid.locator('[role="rowheader"]').first().locator('button')).toBeVisible();
