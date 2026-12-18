@@ -19,6 +19,7 @@ export default function Guide() {
   const navigate = useNavigate();
   const location = useLocation();
   const fixtureMode = isFixtureMode();
+  const gridRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
   const [periodWidth, setPeriodWidth] = useState(() => (
@@ -38,6 +39,9 @@ export default function Guide() {
   const apiGenre = genre === 'all' || genre === 'favorites' ? '' : `&genre=${encodeURIComponent(genre)}`;
   const guidePath = `/api/guide?from=${Math.floor(from)}&to=${Math.floor(to)}${apiGenre}`;
   const hasLiveChannels = Boolean(lineup?.channels.length);
+  const liveGenres = (lineup?.genres ?? []).filter((item) => lineup?.channels.some(
+    (channel) => channel.primaryGenre === item.slug || channel.genres.includes(item.slug),
+  ));
   const guideResult = useApiResource<GuideResponse>(guidePath, !fixtureMode && hasLiveChannels && serverTime.synced);
 
   useEffect(() => {
@@ -130,15 +134,15 @@ export default function Guide() {
     <section className="guide-page">
       <header className="guide-header">
         <div><span className="guide-header__kicker">EPG</span><h1>Guide</h1></div>
-        <button className="guide-now" onClick={() => scrollRef.current?.scrollTo({ top: 0 })}>Now</button>
+        <button className="guide-now" onClick={() => {
+          scrollRef.current?.scrollTo({ top: 0 });
+          gridRef.current?.scrollTo({ left: periodWidth });
+        }}>Now</button>
       </header>
       <div className="guide-chips" aria-label="Genre filters">
         <Chip active={genre === 'all'} onClick={() => setGenre('all')}>All</Chip>
         <Chip active={genre === 'favorites'} onClick={() => setGenre('favorites')}>★ Favorites</Chip>
-        {(lineup?.genres ?? []).map((item) => (
-          <Chip key={item.slug} active={genre === item.slug} accent={item.color} onClick={() => setGenre(item.slug)}>{item.name}</Chip>
-        ))}
-        {fixtureMode && lineup?.genres.length === 0 && fixtureLineup.genres.map((item) => (
+        {liveGenres.map((item) => (
           <Chip key={item.slug} active={genre === item.slug} accent={item.color} onClick={() => setGenre(item.slug)}>{item.name}</Chip>
         ))}
       </div>
@@ -159,7 +163,7 @@ export default function Guide() {
         </div>
       )}
       {channels.length > 0 && <div className="guide-grid-shell">
-        <div className="guide-grid" role="grid" aria-label="Channel guide" tabIndex={0} aria-rowcount={channels.length + 1} aria-colcount={COLUMN_COUNT} onKeyDown={onGridKeyDown}>
+        <div ref={gridRef} className="guide-grid" role="grid" aria-label="Channel guide" tabIndex={0} aria-rowcount={channels.length + 1} aria-colcount={COLUMN_COUNT} onKeyDown={onGridKeyDown}>
           <div className="guide-time-header" role="row" aria-rowindex={1}>
             <div className="guide-channel-column" role="columnheader">Channel</div>
             {ticks.map((tick) => (
@@ -208,7 +212,7 @@ export default function Guide() {
                           }}
                         >
                           <strong>{slot?.title ?? 'No program'}</strong>
-                          <small>{isNow ? 'Live' : slot ? new Date(slot.start).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '—'}</small>
+                          <small>{channel.kind === 'mix' && slot?.creator && `From ${slot.creator.title} · `}{isNow ? 'Live' : slot ? new Date(slot.start).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '—'}</small>
                         </button>
                       );
                     })}

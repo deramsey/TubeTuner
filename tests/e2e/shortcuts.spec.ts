@@ -33,6 +33,7 @@ async function openWatch(page: Page) {
 
 test('surprise, last channel and digit entry work with buttons and keyboard', async ({ page }) => {
   await openWatch(page);
+  if ((page.viewportSize()?.width ?? 0) < 768) await page.getByRole('button', { name: 'More', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Last channel' })).toBeDisabled();
   await page.getByRole('button', { name: 'Surprise me' }).click();
   await expect(page).toHaveURL(/\/c\/100\?fixtures=1/);
@@ -53,6 +54,7 @@ test('surprise, last channel and digit entry work with buttons and keyboard', as
 test('sleep timer cycles, expires, resumes and keeps help off the player', async ({ page }) => {
   await page.clock.install();
   await openWatch(page);
+  if ((page.viewportSize()?.width ?? 0) < 768) await page.getByRole('button', { name: 'More', exact: true }).click();
   const timer = page.getByLabel('Sleep timer');
   await page.keyboard.press('z');
   await expect(timer).toHaveValue('15');

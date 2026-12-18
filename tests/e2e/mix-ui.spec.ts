@@ -61,6 +61,7 @@ test('number entry, favorites and the mini guide work without overlapping the pl
   await page.waitForTimeout(300);
   await assertNoOverlap(page);
   await assertAccessible(page);
+  if ((page.viewportSize()?.width ?? 0) < 768) await page.getByRole('button', { name: 'More', exact: true }).click();
   await page.getByRole('button', { name: 'Add favorite' }).click();
   await expect(page.getByRole('button', { name: 'Remove favorite' })).toBeVisible();
   await page.getByRole('button', { name: 'Channel up' }).click();
@@ -70,7 +71,7 @@ test('number entry, favorites and the mini guide work without overlapping the pl
   await expect(page.getByRole('button', { name: 'Remove favorite' })).toBeVisible();
   await page.keyboard.type('1000');
   await expect(page).toHaveURL(/\/c\/1000\?fixtures=1/);
-  await expect(page.locator('.now-bar').getByText('From Art Studio')).toBeVisible();
+  await expect(page.locator('.now-bar__title').getByText('From Art Studio')).toBeVisible();
   await page.getByRole('button', { name: 'Channel up' }).click();
   await expect(page).toHaveURL(/\/c\/1001\?fixtures=1/);
   await page.getByRole('button', { name: 'Open guide' }).click();

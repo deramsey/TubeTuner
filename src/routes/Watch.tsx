@@ -35,6 +35,7 @@ export default function Watch() {
   const [digitEntry, setDigitEntry] = useState('');
   const [fixtureStartOver, setFixtureStartOver] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [sleepChoice, setSleepChoice] = useState<SleepMinutes>(0);
   const [sleepDeadline, setSleepDeadline] = useState<number | null>(null);
@@ -289,7 +290,8 @@ export default function Watch() {
       if (event.key === 'Escape' && guideOpen) { setGuideOpen(false); return; }
       wakeBar();
       if (event.target instanceof HTMLElement && event.target.closest('.watch-controls') && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) {
-        const controls = Array.from(event.target.closest('.watch-controls')!.querySelectorAll<HTMLElement>('button:not(:disabled), select:not(:disabled)'));
+        const controls = Array.from(event.target.closest('.watch-controls')!.querySelectorAll<HTMLElement>('button:not(:disabled), select:not(:disabled)'))
+          .filter((control) => control.getClientRects().length > 0);
         const index = controls.indexOf(event.target);
         const step = event.key === 'ArrowUp' || event.key === 'ArrowLeft' ? -1 : 1;
         if (index >= 0) { event.preventDefault(); controls[(index + step + controls.length) % controls.length]?.focus(); }
@@ -373,7 +375,7 @@ export default function Watch() {
 
   return (
     <section className={`watch-layout ${guideOpen ? 'has-guide' : ''}`}>
-      <div className={`watch-stage ${barVisible || sleepEnded || helpOpen ? 'bar-visible' : ''}`} ref={stageRef} data-testid="watch-stage">
+      <div className={`watch-stage ${barVisible || sleepEnded || helpOpen || moreOpen ? 'bar-visible' : ''}`} ref={stageRef} data-testid="watch-stage">
         <div className="watch-stage__player" data-testid="yt-player">
           <div
             className="player-stage"
@@ -415,6 +417,7 @@ export default function Watch() {
                 {sleepEnded && <div className="sleep-ended" role="status"><span>Sleep timer ended — press play to rejoin live</span><Button variant="primary" onClick={rejoinLive}>Play live</Button></div>}
               <div className="now-bar__next">
                 <span>Up next</span><strong>{activeNext?.title ?? '—'}</strong>
+                {activeChannel?.kind === 'mix' && activeNext?.creator && <small>From {activeNext.creator.title}</small>}
               </div>
               {playback?.status === 'blocked-autoplay' && (
                 playback.needsUserPlay ? (
@@ -427,13 +430,14 @@ export default function Watch() {
               {playback?.status === 'error' && playback.errorMessage && <p className="inline-error" role="alert">{playback.errorMessage}</p>}
               {toast && <Toast message={toast} />}
             </div>
-            <div className="watch-controls" aria-label="Playback controls">
+            <div className={`watch-controls ${moreOpen ? 'is-expanded' : ''}`} aria-label="Playback controls">
               <Button variant="ghost" size="sm" disabled={sleepEnded} onClick={() => { setFixtureStartOver(true); engineRef.current?.startOver(); }}>Start Over</Button>
               <Button variant={fixtureStartOver || playback?.mode === 'startover' ? 'secondary' : 'primary'} size="sm" disabled={sleepEnded} onClick={() => { setFixtureStartOver(false); engineRef.current?.goLive(); }}>
                 {fixtureStartOver || playback?.mode === 'startover' ? 'Back to Live' : '● Live'}
               </Button>
               <IconButton label="Channel up" onClick={() => surf(1)}>▲</IconButton>
               <IconButton label="Channel down" onClick={() => surf(-1)}>▼</IconButton>
+              <div className="watch-controls__secondary" id="watch-secondary-actions">
               <IconButton label={activeChannel && favorites.includes(activeChannel.number) ? 'Remove favorite' : 'Add favorite'} pressed={Boolean(activeChannel && favorites.includes(activeChannel.number))} onClick={toggleFavorite}>★</IconButton>
               <IconButton label="Open guide" onClick={toggleGuide}>▦</IconButton>
               <IconButton
@@ -452,7 +456,10 @@ export default function Watch() {
                 {currentMuted ? '◉' : '♪'}
               </IconButton>
               <IconButton label="Toggle fullscreen" onClick={toggleFullscreen}>⛶</IconButton>
+              </div>
               <Button onClick={surprise} disabled={channelList.length < 2}>Surprise me</Button>
+              <Button className="watch-controls__more" aria-expanded={moreOpen} aria-controls="watch-secondary-actions watch-secondary-settings" onClick={() => setMoreOpen((open) => !open)}>More</Button>
+              <div className="watch-controls__secondary" id="watch-secondary-settings">
               <Button onClick={() => { if (previousNumber !== undefined) tune(previousNumber); }} disabled={previousNumber === undefined}>Last channel</Button>
               <label className="sleep-control">Sleep
                 <select aria-label="Sleep timer" value={sleepChoice} onChange={(event) => {
@@ -463,6 +470,7 @@ export default function Watch() {
                 </select>
               </label>
               <Button onClick={() => setHelpOpen((open) => !open)} aria-expanded={helpOpen} aria-controls="watch-shortcuts">Help</Button>
+              </div>
             </div>
             {helpOpen && <div className="watch-help" id="watch-shortcuts" role="region" aria-label="Keyboard shortcuts">
               <strong>Keyboard shortcuts</strong>
