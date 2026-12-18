@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { navigationSearch, WATCH_SEARCH_BUTTON_ID } from '../lib/watchNavigation';
+import { isWatchPath, navigationSearch, WATCH_SEARCH_BUTTON_ID } from '../lib/watchNavigation';
 
 export function useWatchFinder() {
   const location = useLocation();
@@ -9,7 +9,10 @@ export function useWatchFinder() {
   const finderButtonRef = useRef<HTMLButtonElement>(null);
   const openedFromHeader = useRef(false);
   const consumedKey = useRef<string | null>(null);
-  const finderRequested = new URLSearchParams(location.search).get('find') === '1';
+  const watching = isWatchPath(location.pathname);
+  const finderRequested = watching && new URLSearchParams(location.search).get('find') === '1';
+
+  useEffect(() => { if (!watching) setFinderOpen(false); }, [watching]);
 
   useEffect(() => {
     if (!finderRequested || consumedKey.current === location.key) return;

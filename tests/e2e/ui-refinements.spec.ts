@@ -68,6 +68,7 @@ test('phone controls remain fully inside the Now Bar at 360 and 390 widths', asy
 
 test('Guide wraps program titles, shows Mix creator and Now returns to live', async ({ page }) => {
   await page.goto('/guide?fixtures=1');
+  if ((page.viewportSize()?.width ?? 0) < 768) await page.getByRole('button', { name: 'Grid', exact: true }).click();
   const mix = page.getByRole('row', { name: /Science & Nature Mix/ }).first();
   await expect(mix).toContainText('From Kurzgesagt');
   await expect(mix.locator('.guide-slot strong').first()).toHaveCSS('-webkit-line-clamp', '2');

@@ -39,6 +39,7 @@ async function setup(page: Page) {
       slot(`Four-minute program ${index + 1}`, -30 + index * 4, -26 + index * 4, true)) },
   ] } }));
   await page.goto('/guide');
+  if ((page.viewportSize()?.width ?? 0) < 768) await page.getByRole('button', { name: 'Grid', exact: true }).click();
   await expect(page.getByRole('gridcell', { name: /Long live program/ })).toHaveCount(1);
 }
 
@@ -73,6 +74,7 @@ test('short programs stay legible and partially scrolled titles remain visible',
   await expect(sliver).toHaveClass(/guide-slot--sliver/);
   await expect(sliver.locator('.guide-slot__content')).toBeHidden();
   await expect(sliver).toHaveAttribute('title', /Four-minute program 10/);
+  await page.keyboard.press('Tab');
   await sliver.focus();
   await expect(sliver).toBeFocused();
   const tooltip = await sliver.evaluate((element) => getComputedStyle(element, '::after').content);
@@ -124,13 +126,14 @@ test('arrows move between programs and preserve time across rows', async ({ page
   await expect(page.locator('[data-row="0"][data-col="0"]')).toBeFocused();
 });
 
-test('live program tunes and another program opens channel detail', async ({ page }) => {
+test('a future program previews before Enter tunes its channel', async ({ page }) => {
   await setup(page);
-  await page.getByRole('gridcell', { name: /Future edge/ }).focus();
+  const future = page.getByRole('gridcell', { name: /Future edge/ });
+  await future.focus();
+  await expect(future).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('.guide-player-info')).toContainText('Future edge');
+  expect(await page.evaluate(() => localStorage.getItem('tt:onboarded'))).toBeNull();
   await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(/\/channel\/100/);
-  await page.goto('/guide');
-  await page.getByRole('gridcell', { name: /Long live program/ }).focus();
-  await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(/\/c\/100/);
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('tt:onboarded'))).toBe('true');
+  await expect(page).toHaveURL(/\/guide$/);
 });

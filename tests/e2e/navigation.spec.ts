@@ -47,6 +47,9 @@ test('shows the four keyboard-accessible tabs only on phones and keeps the Watch
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/\/guide\?fixtures=1$/);
   await expect(guide).toHaveAttribute('aria-current', 'page');
+  const guidePlayer = page.getByTestId('player-stage');
+  await expect(guidePlayer).toBeVisible();
+  expect((await guidePlayer.boundingBox())!.height).toBeGreaterThanOrEqual(200);
   await favorites.click();
   await expect(page.getByRole('heading', { name: 'Favorites', exact: true })).toBeVisible();
   await expect(favorites).toHaveAttribute('aria-current', 'page');
@@ -146,6 +149,10 @@ for (const from of ['/guide', '/browse']) {
     const player = (await page.getByTestId('player-stage').boundingBox())!;
     const finder = (await page.getByRole('region', { name: 'Find a channel' }).boundingBox())!;
     expect(finder.y).toBeGreaterThanOrEqual(player.y + player.height - 1);
+    await page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('link', { name: 'Guide' }).click();
+    await expect(page).toHaveURL(/\/guide\?fixtures=1$/);
+    await search.click();
+    await expect(input).toBeFocused();
     await input.press('Escape');
     await page.reload();
     await expect(input).toHaveCount(0);

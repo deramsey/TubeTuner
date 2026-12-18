@@ -35,6 +35,7 @@ test('mixes appear first in Browse and have distinct, accessible Guide rows', as
   await assertAccessible(page);
 
   await page.goto('/guide?fixtures=1');
+  if ((page.viewportSize()?.width ?? 0) < 768) await page.getByRole('button', { name: 'Grid', exact: true }).click();
   const row = page.getByRole('rowheader', { name: 'Science & Nature Mix, channel 100' });
   await expect(row).toBeVisible();
   await expect(row.locator('.mix-pill')).toHaveText('MIX');

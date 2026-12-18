@@ -21,7 +21,7 @@ export default function Favorites() {
   const channels = lineup?.channels.filter(({ number }) => favorites.includes(number)) ?? [];
   const nowPath = `/api/now?numbers=${channels.map(({ number }) => number).join(',')}`;
   const nowResult = useApiResource<NowNext[]>(nowPath, !fixtureMode && channels.length > 0);
-  const { now } = useServerNow(fixtureMode);
+  const { now } = useServerNow(fixtureMode, channels.length > 0);
   const nowByNumber = new Map((fixtureMode ? fixtureNowNext : nowResult.data ?? []).map((item) => [item.channelNumber, item]));
 
   const removeFavorite = (number: number, index: number) => {
