@@ -4,8 +4,10 @@ import { expect, test } from '@playwright/test';
 test('phone Guide touch scroll keeps the ruler and rows aligned and Now resets both', async ({ page, context }, testInfo) => {
   test.skip(testInfo.project.name !== 'phone-360', 'Touch behavior is specific to the phone project.');
   await page.goto('/guide?fixtures=1');
+  await page.getByRole('button', { name: 'Grid', exact: true }).click();
   const grid = page.getByRole('grid', { name: 'Channel guide' });
   await expect(grid).toBeVisible();
+  await grid.scrollIntoViewIfNeeded();
   const periodWidth = (await grid.locator('.guide-time-cell').first().boundingBox())!.width;
   await expect.poll(() => grid.evaluate((element) => element.scrollLeft)).toBe(periodWidth);
   const box = (await grid.boundingBox())!;

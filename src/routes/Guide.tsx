@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useOutletContext } from 'react-router-dom';
 import type { GuideResponse, Lineup } from '../../shared/contract';
 import { Button, ChannelBadge, Chip } from '../components';
 import { ChannelFinder } from '../components/ChannelFinder';
@@ -8,6 +8,7 @@ import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useApiResource } from '../lib/api';
 import { fixtureGuideChannels, fixtureGuideRows, fixtureLineup, isFixtureMode } from '../lib/fixtures';
 import { readLocal } from '../lib/storage';
+import type { GuideContext } from './guideContext';
 
 const ROW_HEIGHT = 72;
 const PHONE_ROW_HEIGHT = 124;
@@ -23,6 +24,7 @@ export default function Guide() {
   useDocumentTitle('Guide');
   const navigate = useNavigate();
   const location = useLocation();
+  const guideContext = useOutletContext<GuideContext | null>();
   const fixtureMode = isFixtureMode();
   const gridRef = useRef<HTMLDivElement>(null);
   const finderButtonRef = useRef<HTMLButtonElement>(null);
@@ -36,13 +38,17 @@ export default function Guide() {
   const rowHeight = tvMode ? TV_ROW_HEIGHT : periodWidth === PERIOD_WIDTH_MOBILE ? PHONE_ROW_HEIGHT : ROW_HEIGHT;
   const [genre, setGenre] = useState('all');
   const [finderOpen, setFinderOpen] = useState(false);
+  const [phoneGrid, setPhoneGrid] = useState(false);
   const [focusCell, setFocusCell] = useState({ row: 0, col: 0 });
   const pendingFocus = useRef(false);
   const focusTime = useRef<number | null>(null);
   const preserveFocusTime = useRef(false);
-  const [favorites] = useState<number[]>(() => readLocal('favorites', []));
-  const serverTime = useServerNow(fixtureMode);
-  const lineupResult = useApiResource<Lineup>('/api/lineup', !fixtureMode);
+  const [localFavorites] = useState<number[]>(() => readLocal('favorites', []));
+  const favorites = guideContext?.favorites ?? localFavorites;
+  const localServerTime = useServerNow(fixtureMode, !guideContext);
+  const serverTime = guideContext?.serverTime ?? localServerTime;
+  const localLineupResult = useApiResource<Lineup>('/api/lineup', !fixtureMode && !guideContext);
+  const lineupResult = guideContext?.lineupResult ?? localLineupResult;
   const lineup = fixtureMode ? fixtureLineup : lineupResult.data;
   const windowStart = Math.floor(serverTime.now / (5 * 60 * 1000)) * (5 * 60 * 1000);
   const from = windowStart - WINDOW_START_MS;
@@ -204,8 +210,10 @@ export default function Guide() {
       <header className="guide-header">
         <div><span className="guide-header__kicker">EPG</span><h1>Guide</h1></div>
         <div className="guide-header__actions"><button className="cw-button cw-button--secondary cw-button--md" ref={finderButtonRef} aria-expanded={finderOpen} onClick={() => finderOpen ? closeFinder() : setFinderOpen(true)}>Find</button>
+        <button className="cw-button cw-button--secondary cw-button--md guide-view-toggle" aria-pressed={phoneGrid} onClick={() => setPhoneGrid((show) => !show)}>{phoneGrid ? 'Now / Next' : 'Grid'}</button>
         <button className="guide-now" onClick={() => {
-          gridRef.current?.scrollTo({ top: 0, left: periodWidth });
+          setPhoneGrid(true);
+          requestAnimationFrame(() => gridRef.current?.scrollTo({ top: 0, left: periodWidth }));
         }}>Now</button></div>
       </header>
       {finderOpen && lineup && <ChannelFinder channels={lineup.channels} genres={lineup.genres} nowPlaying={new Map(lineup.channels.flatMap((channel) => {
@@ -235,10 +243,41 @@ export default function Guide() {
             : <><p>Channels are still warming up — check back soon.</p><Link className="cw-button cw-button--secondary cw-button--md" to={{ pathname: '/browse', search: location.search }}>Browse channels</Link></>}
         </div>
       )}
-      {channels.length > 0 && <div className="guide-grid-shell">
+      {channels.length > 0 && <div className={`guide-cards ${phoneGrid ? 'guide-cards--hidden' : ''}`} aria-label="Now and next">
+        {channels.map((channel) => {
+          const slots = slotsFor(channel.number);
+          const current = slots.find((slot) => slot.start <= currentTime && currentTime < slot.end) ?? null;
+          const next = slots.find((slot) => slot.start >= (current?.end ?? currentTime)) ?? null;
+          const channelGenre = lineup?.genres.find((item) => item.slug === channel.primaryGenre) ?? fixtureLineup.genres[0]!;
+          const selected = guideContext?.selection?.channel.number === channel.number;
+          const playing = guideContext?.playingChannelNumber === channel.number;
+          return (
+            <button className={`guide-card ${playing ? 'is-playing' : ''}`} key={channel.id} aria-pressed={selected}
+              onFocus={() => guideContext?.select({ channel, slot: current })}
+              onClick={() => guideContext?.select({ channel, slot: current })}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') { event.preventDefault(); guideContext?.tune(channel.number); }
+                if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+                event.preventDefault();
+                const buttons = Array.from(event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('.guide-card') ?? []);
+                const index = buttons.indexOf(event.currentTarget);
+                buttons[Math.min(Math.max(index + (event.key === 'ArrowDown' ? 1 : -1), 0), buttons.length - 1)]?.focus();
+              }}>
+              <ChannelBadge number={channel.number} title={channel.title} accent={channel.color ?? channelGenre.color} avatarUrl={channel.avatarUrl} mix={channel.kind === 'mix' || channel.kind === 'picks'} genreIcon={channel.icon ?? channelGenre.icon} />
+              <span className="guide-card__content">
+                <strong>{channel.title}</strong>{' '}
+                <span>Now: {current?.title ?? 'No program'}</span>{' '}
+                <span>Next: {next?.title ?? 'No program'}</span>
+              </span>
+              {playing && <span className="guide-card__playing">Playing</span>}
+            </button>
+          );
+        })}
+      </div>}
+      {channels.length > 0 && <div className={`guide-grid-shell ${phoneGrid ? '' : 'guide-grid-shell--phone-hidden'}`}>
         <div ref={(element) => {
           gridRef.current = element;
-          if (element && !initializedGrid.current && window.matchMedia('(max-width: 767px)').matches) {
+          if (element && phoneGrid && !initializedGrid.current && window.matchMedia('(max-width: 767px)').matches) {
             element.scrollLeft = PERIOD_WIDTH_MOBILE;
             initializedGrid.current = true;
           }
@@ -269,14 +308,19 @@ export default function Guide() {
               {visibleChannels.map((channel, visibleIndex) => {
                 const rowIndex = startIndex + visibleIndex;
                 const channelGenre = lineup?.genres.find((item) => item.slug === channel.primaryGenre) ?? fixtureLineup.genres[0]!;
+                const rowSelected = guideContext?.selection?.channel.number === channel.number;
                 return (
-                  <div className="guide-row" role="row" aria-rowindex={rowIndex + 2} key={channel.id} style={{ transform: `translateY(${rowIndex * rowHeight}px)` }}>
+                  <div className={`guide-row ${rowSelected ? 'is-selected' : ''}`} role="row" aria-rowindex={rowIndex + 2} key={channel.id} style={{ transform: `translateY(${rowIndex * rowHeight}px)` }}>
                     <div className="guide-channel-cell" style={channel.kind === 'mix' ? { boxShadow: `inset 3px 0 ${channelGenre.color}` } : undefined} role="rowheader" aria-label={`${channel.title}, channel ${channel.number}`} aria-colindex={1}>
                       <div className="guide-channel-content" aria-hidden="true">
-                        <ChannelBadge number={channel.number} title={channel.title} accent={channelGenre.color} avatarUrl={channel.avatarUrl} mix={channel.kind === 'mix'} genreIcon={channelGenre.icon} />
-                        <span className="guide-channel-name"><strong>{channel.title}</strong><small>{channel.kind === 'mix' && <b className="mix-pill">MIX</b>} {channelGenre.name}</small></span>
+                        <ChannelBadge number={channel.number} title={channel.title} accent={channel.color ?? channelGenre.color} avatarUrl={channel.avatarUrl} mix={channel.kind === 'mix' || channel.kind === 'picks'} genreIcon={channel.icon ?? channelGenre.icon} />
+                        <span className="guide-channel-name"><strong>{channel.title}</strong><small>{channel.kind === 'mix' && <b className="mix-pill">MIX</b>} {channel.kind === 'picks' ? 'Picks' : channelGenre.name}</small></span>
                       </div>
-                      <button className="guide-channel-button" aria-label={`${channel.title}, channel ${channel.number}`} data-row={rowIndex} data-col={0} tabIndex={focusCell.row === rowIndex && focusCell.col === 0 ? 0 : -1} onFocus={() => setFocusCell({ row: rowIndex, col: 0 })} onClick={() => navigate(`/c/${channel.number}${location.search}`)} />
+                      <button className="guide-channel-button" aria-label={`${channel.title}, channel ${channel.number}`} data-row={rowIndex} data-col={0} tabIndex={focusCell.row === rowIndex && focusCell.col === 0 ? 0 : -1} onFocus={() => {
+                        setFocusCell({ row: rowIndex, col: 0 });
+                        guideContext?.select({ channel, slot: slotsFor(channel.number).find((slot) => slot.start <= currentTime && currentTime < slot.end) ?? null });
+                      }} onClick={() => guideContext?.select({ channel, slot: slotsFor(channel.number).find((slot) => slot.start <= currentTime && currentTime < slot.end) ?? null })}
+                        onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); guideContext?.tune(channel.number); } }} />
                     </div>
                     <div className="guide-programs" role="presentation">
                     {slotsFor(channel.number).map((slot, index) => {
@@ -287,17 +331,20 @@ export default function Guide() {
                       const width = (clippedEnd - clippedStart) / PERIOD_MS * periodWidth;
                       const isNow = currentTime >= slot.start && currentTime < slot.end;
                       const startTime = new Date(slot.start).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-                      const credit = channel.kind === 'mix' && slot.creator ? `From ${slot.creator.title}` : '';
+                      const credit = slot.creator ? `From ${slot.creator.title}` : '';
                       const label = [`${channel.title}${channel.kind === 'mix' ? ' · MIX' : ''}`, slot.title, credit, `${isNow ? 'Live · ' : ''}${startTime}`].filter(Boolean).join(' ');
+                      const selected = rowSelected && guideContext?.selection?.slot?.videoId === slot.videoId && guideContext.selection.slot.start === slot.start;
+                      const playing = guideContext?.playingChannelNumber === channel.number && guideContext.playingVideoId === slot.videoId && isNow;
                       const style: CSSProperties & { '--slot-start': string; '--slot-end': string } = {
                         left, width, '--slot-start': `${left}px`, '--slot-end': `${left + width}px`,
                       };
                       return (
                         <button
-                          className={`guide-slot ${isNow ? 'is-now' : ''} ${width < 64 ? 'guide-slot--sliver' : width <= 120 ? 'guide-slot--compact' : ''}`}
+                          className={`guide-slot ${isNow ? 'is-now' : ''} ${selected ? 'is-selected' : ''} ${playing ? 'is-playing' : ''} ${slot.end <= currentTime ? 'is-past' : ''} ${width < 64 ? 'guide-slot--sliver' : width <= 120 ? 'guide-slot--compact' : ''}`}
                           style={style}
                           role="gridcell"
                           aria-colindex={col + 1}
+                          aria-selected={Boolean(selected)}
                           aria-label={label}
                           title={width < 64 ? label : undefined}
                           data-tooltip={width < 64 ? label : undefined}
@@ -308,12 +355,11 @@ export default function Guide() {
                             if (!preserveFocusTime.current) focusTime.current = (clippedStart + clippedEnd) / 2;
                             preserveFocusTime.current = false;
                             setFocusCell({ row: rowIndex, col });
+                            guideContext?.select({ channel, slot });
                           }}
                           key={`${slot.videoId}-${slot.start}`}
-                          onClick={() => {
-                            if (isNow) navigate(`/c/${channel.number}${location.search}`);
-                            else navigate(`/channel/${channel.number}${location.search}`);
-                          }}
+                          onClick={() => guideContext?.select({ channel, slot })}
+                          onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); guideContext?.tune(channel.number); } }}
                         >
                           <span className="guide-slot__content">
                             <span className="guide-slot__channel">{channel.title}{channel.kind === 'mix' && ' · MIX'}</span>{' '}
