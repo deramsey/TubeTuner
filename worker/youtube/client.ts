@@ -100,6 +100,7 @@ export function normalizeVideo(raw: RawVideoItem): YouTubeVideo {
     liveBroadcastContent: raw.snippet?.liveBroadcastContent ?? 'unknown',
     regionAllowed: raw.contentDetails?.regionRestriction?.allowed ?? null,
     regionBlocked: raw.contentDetails?.regionRestriction?.blocked ?? null,
+    ...(raw.snippet?.channelTitle ? { channelTitle: raw.snippet.channelTitle } : {}),
     isArchivedLivestream: Boolean(raw.liveStreamingDetails?.actualEndTime),
   };
 }

@@ -9,6 +9,7 @@ import { publicRoutes } from './routes/public';
 import { prewarmSchedules, scheduleBatches, scheduleWindow } from './schedule/store';
 import { runScheduledIngest, runScheduledRefresh } from './ingest';
 import { mixChannels } from './db/mixes';
+import { refreshPicksVideos } from './picks-videos';
 
 const app = new Hono<WorkerEnv>();
 app.use('*', async (c, next) => {
@@ -50,6 +51,7 @@ export default {
       case '30 3 * * *': {
         const isIngest = controller.cron === '*/10 * * * *';
         const apiKey = env.YOUTUBE_API_KEY?.trim();
+        if (!isIngest && !apiKey) await refreshPicksVideos(env);
         if (!apiKey) {
           const now = Date.now();
           // One write statement serializes the check and insert across both crons.
@@ -66,6 +68,7 @@ export default {
         }
         const tick = isIngest ? runScheduledIngest : runScheduledRefresh;
         await tick({ ...env, YOUTUBE_API_KEY: apiKey });
+        if (!isIngest) await refreshPicksVideos(env);
         return;
       }
       case '0 20 * * *': {

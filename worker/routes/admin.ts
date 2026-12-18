@@ -11,6 +11,8 @@ import { dayId, scheduleKey } from '../schedule/store';
 import { DAY_MS } from '../schedule/engine';
 import { pacificDateString } from '../youtube';
 import { jsonBody } from './body';
+import { picksRoutes } from './picks';
+import { presentationFields } from './presentation';
 
 const slug = z.string().min(1).max(64).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
 const number = z.number().int().positive();
@@ -25,12 +27,9 @@ const updateChannel = z.strictObject({ ...channelFields, enabled: z.boolean() })
 const genreSlug = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Use lowercase letters, digits, and single hyphens for the genre slug')
   .max(64, 'The genre slug must be no more than 64 characters')
   .refine((value) => value !== 'all' && value !== 'favorites', 'The slugs all and favorites are reserved');
-const genreIcons = ['atom', 'cpu', 'chip', 'gamepad', 'gamepad-2', 'smile', 'laugh', 'fork',
-  'utensils', 'compass', 'hammer', 'landmark', 'car', 'palette'] as const;
 const genreFields = {
   name: z.string().trim().min(1, 'Enter a genre name').max(100, 'The genre name must be no more than 100 characters'),
-  color: z.string().trim().regex(/^#[0-9A-Fa-f]{3}(?:[0-9A-Fa-f]{3})?$/, 'Use a hex color such as #357 or #3366CC'),
-  icon: z.enum(genreIcons, { error: 'Choose a supported genre icon: ' + genreIcons.join(', ') }),
+  ...presentationFields('genre'),
   numberBlock: z.number({ error: 'Enter a positive multiple of 100 for the channel block' })
     .refine((value) => Number.isSafeInteger(value) && value >= 100 && value <= Number.MAX_SAFE_INTEGER - 99 && value % 100 === 0,
       'Enter a positive multiple of 100 for the channel block'),
@@ -79,6 +78,8 @@ export function createAdminRoutes(resolveChannel?: ChannelResolver) {
     if (!await hasSession(c)) throw new ApiException(401, 'UNAUTHORIZED', 'Sign in to use the admin API');
     await next();
   });
+
+  admin.route('/picks', picksRoutes);
 
   admin.post('/logout', (c) => {
     sessionCookie(c, '');

@@ -62,6 +62,9 @@ export async function writeAdmin(db: D1Database, statements: D1PreparedStatement
   try {
     await db.batch([...statements, bumpLineup(db)]);
   } catch (error) {
+    if (error instanceof Error && /PICKS_NUMBER_IN_USE|UNIQUE constraint failed: picks_channels\.number/i.test(error.message)) {
+      throw new ApiException(409, 'PICKS_NUMBER_IN_USE', 'That channel number or block is already in use');
+    }
     if (error instanceof Error && /UNIQUE constraint failed/i.test(error.message)) {
       if (error.message.includes('genres.slug')) {
         throw new ApiException(409, 'GENRE_SLUG_CONFLICT', 'A genre with this slug already exists');
