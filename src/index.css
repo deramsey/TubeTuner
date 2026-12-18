@@ -133,6 +133,18 @@ body.tv-mode .cw-button, body.tv-mode .cw-icon-button, body.tv-mode .cw-chip { m
 .sleep-ended { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .watch-help { grid-column: 1 / -1; padding: 8px; border-top: 1px solid var(--color-line); }
 .watch-help p { margin: 6px 0 0; line-height: 1.5; }
+.channel-finder { min-width: 0; display: grid; gap: 8px; border: 1px solid var(--color-line); border-radius: 12px; padding: 12px; background: var(--color-surface); }
+.now-bar > .channel-finder { grid-column: 1 / -1; }
+.channel-finder__header { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: 600; }
+.channel-finder__header .cw-button { min-height: 44px; }
+.channel-finder input { width: 100%; min-height: 44px; border: 1px solid var(--color-line); border-radius: 9px; padding: 8px 12px; background: var(--color-base); color: var(--color-text); }
+.channel-finder__count { margin: 0; color: var(--color-muted); font-size: 13px; }
+.channel-finder__results { max-height: 160px; overflow-y: auto; overscroll-behavior: contain; }
+.channel-finder__results button { width: 100%; min-height: 44px; display: flex; align-items: center; gap: 12px; border: 1px solid transparent; border-radius: 8px; padding: 6px 10px; background: transparent; color: var(--color-text); text-align: left; cursor: pointer; }
+.channel-finder__results button[aria-selected="true"] { border-color: #22d3ee; background: var(--color-elevated); }
+.channel-finder__results button > span:last-child { min-width: 0; display: grid; }
+.channel-finder__results small { overflow: hidden; color: var(--color-muted); text-overflow: ellipsis; white-space: nowrap; }
+body.tv-mode .channel-finder__results button { min-height: 48px; }
 body.tv-mode .sleep-control select { min-height: 48px; }
 .mini-guide { min-width: 0; min-height: 0; overflow: auto; border: 1px solid var(--color-line); border-radius: var(--radius-card); background: rgb(18 22 33 / 72%); backdrop-filter: blur(16px); }
 .mini-guide__header { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 12px 8px; background: rgb(18 22 33 / 96%); }
@@ -149,6 +161,8 @@ body.tv-mode .sleep-control select { min-height: 48px; }
 
 .guide-page { min-height: calc(100dvh - 72px); padding: 20px 5% 32px; }
 .guide-header { display: flex; align-items: end; justify-content: space-between; }
+.guide-header__actions { display: flex; gap: 8px; }
+.guide-page > .channel-finder { margin-top: 16px; }
 .guide-header__kicker { color: var(--color-live); font: 600 11px var(--font-mono); letter-spacing: 0.14em; text-transform: uppercase; }
 .guide-header h1 { margin: 2px 0 0; font: 700 38px var(--font-display); }
 .guide-now { min-width: 64px; height: 44px; border: 1px solid var(--color-live); border-radius: 10px; background: rgb(46 229 157 / 10%); color: var(--color-live); cursor: pointer; }

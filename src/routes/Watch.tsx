@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import type { Lineup, Slot, SlotCreator } from '../../shared/contract';
 import { Button, ChannelBadge, Chip, IconButton, ProgressBar, Toast } from '../components';
+import { ChannelFinder } from '../components/ChannelFinder';
 import { fixtureGenres, fixtureLineup, fixtureSlot, isFixtureMode } from '../lib/fixtures';
 import { useApiResource } from '../lib/api';
 import { readLocal, writeLocal } from '../lib/storage';
@@ -16,6 +17,7 @@ export default function Watch() {
   const stageRef = useRef<HTMLDivElement>(null);
   const playerRef = useRef<HTMLDivElement>(null);
   const lastFocusedControl = useRef<HTMLElement | null>(null);
+  const finderButtonRef = useRef<HTMLButtonElement>(null);
   const engineRef = useRef<CouchWavePlayerEngine | null>(null);
   const swipeStart = useRef<number | null>(null);
   const idleTimer = useRef<number | null>(null);
@@ -37,6 +39,7 @@ export default function Watch() {
   const [fixtureStartOver, setFixtureStartOver] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [finderOpen, setFinderOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [sleepChoice, setSleepChoice] = useState<SleepMinutes>(0);
   const [sleepDeadline, setSleepDeadline] = useState<number | null>(null);
@@ -98,6 +101,11 @@ export default function Watch() {
     const match = window.location.pathname.match(/^\/c\/(\d+)\/?$/);
     const route = match ? Number(match[1]) : null;
     return route !== null && channelNumbers.includes(route) ? route : selectedNumberRef.current;
+  };
+
+  const closeFinder = () => {
+    setFinderOpen(false);
+    requestAnimationFrame(() => finderButtonRef.current?.focus());
   };
 
   const rememberChannel = (number: number, current: number) => {
@@ -316,6 +324,9 @@ export default function Watch() {
       }
       if (event.key === 'Escape' && helpOpen) { setHelpOpen(false); return; }
       if (event.key === 'Escape' && guideOpen) { setGuideOpen(false); return; }
+      if (event.key === 'Escape' && finderOpen) { closeFinder(); return; }
+      if (event.target instanceof HTMLElement && event.target.closest('.channel-finder')) return;
+      if (event.key === '/') { event.preventDefault(); setFinderOpen(true); return; }
       wakeBar();
       if (event.target instanceof HTMLElement && event.target.closest('.watch-controls') && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) {
         moveControlFocus(event.target, event.key);
@@ -399,7 +410,7 @@ export default function Watch() {
 
   return (
     <section className={`watch-layout ${guideOpen ? 'has-guide' : ''}`}>
-      <div className={`watch-stage ${barVisible || sleepEnded || helpOpen || moreOpen ? 'bar-visible' : ''}`} ref={stageRef} data-testid="watch-stage">
+      <div className={`watch-stage ${barVisible || sleepEnded || helpOpen || moreOpen || finderOpen ? 'bar-visible' : ''}`} ref={stageRef} data-testid="watch-stage">
         <div className="watch-stage__player" data-testid="yt-player">
           <div
             className="player-stage"
@@ -487,6 +498,7 @@ export default function Watch() {
               </IconButton>
               <IconButton label="Toggle fullscreen" onClick={toggleFullscreen}>⛶</IconButton>
               </div>
+              <button className="cw-button cw-button--secondary cw-button--md" ref={finderButtonRef} aria-expanded={finderOpen} onClick={() => finderOpen ? closeFinder() : setFinderOpen(true)}>Find</button>
               <Button className="watch-controls__desktop-surprise" onClick={surprise} disabled={channelList.length < 2}>Surprise me</Button>
               <div className="watch-controls__secondary" id="watch-secondary-settings">
               <Button onClick={() => { if (previousNumber !== undefined) tune(previousNumber); }} disabled={previousNumber === undefined}>Last channel</Button>
@@ -501,9 +513,10 @@ export default function Watch() {
               <Button onClick={() => setHelpOpen((open) => !open)} aria-expanded={helpOpen} aria-controls={helpOpen ? 'watch-shortcuts' : undefined}>Help</Button>
               </div>
             </div>
+            {finderOpen && <ChannelFinder channels={channelList} genres={lineup.genres} nowPlaying={new Map(activeChannel && activeSlot && (fixtureMode || playback?.channelNumber === selectedNumber) ? [[activeChannel.number, activeSlot.title]] : [])} onClose={closeFinder} onTune={(number) => { tune(number); closeFinder(); }} />}
             {helpOpen && <div className="watch-help" id="watch-shortcuts" role="region" aria-label="Keyboard shortcuts">
               <strong>Keyboard shortcuts</strong>
-              <p>↑/↓ Channel · Digits Tune · G Guide · F Favorite · S Surprise me · B / Backspace Last channel · Z Sleep timer · L Live · R Start over · T Fullscreen · ? Help</p>
+              <p>↑/↓ Channel · Digits Tune · / Find · G Guide · F Favorite · S Surprise me · B / Backspace Last channel · Z Sleep timer · L Live · R Start over · T Fullscreen · ? Help</p>
             </div>}
           </div>
         </div>

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import type { Channel, GuideResponse, Lineup, Slot } from '../../shared/contract';
 import { Button, ChannelBadge, Chip, Sheet } from '../components';
+import { ChannelFinder } from '../components/ChannelFinder';
 import { useServerNow } from '../hooks/useServerNow';
 import { useApiResource } from '../lib/api';
 import { fixtureGuideChannels, fixtureGuideRows, fixtureLineup, isFixtureMode } from '../lib/fixtures';
@@ -20,12 +21,14 @@ export default function Guide() {
   const location = useLocation();
   const fixtureMode = isFixtureMode();
   const gridRef = useRef<HTMLDivElement>(null);
+  const finderButtonRef = useRef<HTMLButtonElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
   const [periodWidth, setPeriodWidth] = useState(() => (
     window.matchMedia('(max-width: 767px)').matches ? PERIOD_WIDTH_MOBILE : PERIOD_WIDTH_DESKTOP
   ));
   const [genre, setGenre] = useState('all');
+  const [finderOpen, setFinderOpen] = useState(false);
   const [selectedSlot, setSelectedSlot] = useState<{ slot: Slot; channel: Channel } | null>(null);
   const [focusCell, setFocusCell] = useState({ row: 0, col: 0 });
   const pendingFocus = useRef(false);
@@ -76,6 +79,22 @@ export default function Guide() {
     const sampleAt = period === 1 ? serverTime.now : from + period * PERIOD_MS + PERIOD_MS / 2;
     return slotsFor(channelNumber).find((slot) => sampleAt >= slot.start && sampleAt < slot.end) ?? null;
   };
+
+  const closeFinder = () => {
+    setFinderOpen(false);
+    requestAnimationFrame(() => finderButtonRef.current?.focus());
+  };
+
+  useEffect(() => {
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.ctrlKey || event.metaKey || event.altKey || !(event.target instanceof HTMLElement)) return;
+      if (event.target.isContentEditable || event.target.matches('input, textarea, select')) return;
+      if (event.key === '/') { event.preventDefault(); setFinderOpen(true); }
+      if (event.key === 'Escape' && finderOpen) closeFinder();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [finderOpen]);
 
   const moveFocus = (row: number, col: number) => {
     if (!channels.length) return;
@@ -143,11 +162,16 @@ export default function Guide() {
     <section className="guide-page">
       <header className="guide-header">
         <div><span className="guide-header__kicker">EPG</span><h1>Guide</h1></div>
+        <div className="guide-header__actions"><button className="cw-button cw-button--secondary cw-button--md" ref={finderButtonRef} aria-expanded={finderOpen} onClick={() => finderOpen ? closeFinder() : setFinderOpen(true)}>Find</button>
         <button className="guide-now" onClick={() => {
           scrollRef.current?.scrollTo({ top: 0 });
           gridRef.current?.scrollTo({ left: periodWidth });
-        }}>Now</button>
+        }}>Now</button></div>
       </header>
+      {finderOpen && lineup && <ChannelFinder channels={lineup.channels} genres={lineup.genres} nowPlaying={new Map(lineup.channels.flatMap((channel) => {
+        const slot = slotsFor(channel.number).find((item) => serverTime.now >= item.start && serverTime.now < item.end);
+        return slot ? [[channel.number, slot.title] as const] : [];
+      }))} onClose={closeFinder} onTune={(number) => navigate(`/c/${number}${location.search}`)} />}
       <div className="guide-chips" aria-label="Genre filters">
         <Chip active={genre === 'all'} onClick={() => setGenre('all')}>All</Chip>
         <Chip active={genre === 'favorites'} onClick={() => setGenre('favorites')}>★ Favorites</Chip>
