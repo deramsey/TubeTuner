@@ -4,7 +4,8 @@ import { picksWindow } from '../schedule/picks';
 import { ApiException } from '../http';
 import { bumpLineup } from './admin';
 
-export const PICKS_FIRST = 9001;
+export const PICKS_RESERVED_NUMBER = 9000;
+export const PICKS_FIRST = PICKS_RESERVED_NUMBER + 1;
 export const PICKS_LAST = 9099;
 export const PICKS_METADATA_TTL = 30 * DAY_MS;
 const PREFIX = 'picks:';

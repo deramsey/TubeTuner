@@ -204,16 +204,26 @@ test('refresh cron updates source metadata, removes unavailable videos, and hide
 test('validates dates and checks number conflicts with Picks and genre blocks', async () => {
   const request = await admin();
   expect((await request('/picks', 'POST', { ...settings, number: 901 })).status).toBe(422);
+  expect((await request('/picks', 'POST', { ...settings, number: 9000 })).status).toBe(422);
   expect((await request('/picks', 'POST', { ...settings, starts_on: '2026-02-30' })).status).toBe(422);
   expect((await request('/picks', 'POST', { ...settings, starts_on: '2026-12-19', ends_on: '2026-12-18' })).status).toBe(422);
   const create = await request('/picks', 'POST', { ...settings, number: 9003 });
   expect(create.status, await create.clone().text()).toBe(201);
   const channel = await create.json<PicksAdminChannel>();
   expect((await request('/picks', 'POST', { ...settings, number: 9003 })).status).toBe(409);
-  const genre = { ...settings, slug: 'large-block', numberBlock: 9000 };
-  expect((await request('/genres', 'POST', genre)).status).toBe(409);
+  const genre = { ...settings, slug: 'large-block', numberBlock: 8900 };
+  expect((await request('/genres', 'POST', genre)).status).toBe(201);
+  for (const response of [
+    await request('/genres', 'POST', { ...genre, slug: 'reserved-block', numberBlock: 9000 }),
+    await request('/genres/' + genre.slug, 'PATCH', { numberBlock: 9000 }),
+  ]) {
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ error: { code: 'PICKS_NUMBER_RESERVED' } });
+  }
+  await expect(bindings.DB.prepare('UPDATE genres SET number_block = 9000 WHERE slug = ?')
+    .bind(genre.slug).run()).rejects.toThrow('PICKS_NUMBER_IN_USE');
   expect((await request('/picks/' + channel.id, 'DELETE')).status).toBe(204);
-  const createdGenre = await request('/genres', 'POST', genre);
-  expect(createdGenre.status, await createdGenre.clone().text()).toBe(201);
+  // Simulate a genre block that was already present before the admin reservation.
+  await bindings.DB.prepare('UPDATE genres SET number_block = 9000 WHERE slug = ?').bind(genre.slug).run();
   expect((await request('/picks', 'POST', settings)).status).toBe(409);
 });

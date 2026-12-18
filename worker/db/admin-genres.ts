@@ -2,6 +2,7 @@ import type { Genre } from '../../shared/contract';
 import type { Bindings } from '../env';
 import { ApiException } from '../http';
 import { inGenre, minMixChannels, mixHasEnoughVideos, mixNumberIsFree, VIDEO_DATA_TTL_MS } from './mixes';
+import { PICKS_RESERVED_NUMBER } from './picks';
 
 type GenreEnv = Pick<Bindings, 'DB' | 'FEATURE_MIX_CHANNELS' | 'MIX_MIN_CHANNELS'>;
 type MixStatus = 'active' | 'disabled' | 'number block occupied' | 'needs more eligible videos'
@@ -38,6 +39,9 @@ export async function adminGenres(env: GenreEnv): Promise<AdminGenre[]> {
 }
 
 export async function assertGenreBlockAvailable(db: D1Database, slug: string, block: number) {
+  if (PICKS_RESERVED_NUMBER >= block && PICKS_RESERVED_NUMBER <= block + 99) {
+    throw new ApiException(409, 'PICKS_NUMBER_RESERVED', `Channel ${PICKS_RESERVED_NUMBER} is reserved. Choose another genre block.`);
+  }
   const overlap = await db.prepare(`
     SELECT number_block AS numberBlock FROM genres
     WHERE slug <> ? AND number_block BETWEEN ? AND ? LIMIT 1

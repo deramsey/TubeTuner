@@ -92,7 +92,7 @@ Admin writes advance the D1 lineup revision in the same transaction, so subseque
 
 ### Picks channels
 
-Picks use numbers **9001–9099**. Admin creation takes the first free number when one is omitted. An administrator can change the number within the range. Picks numbers cannot overlap creator channels or existing genre blocks.
+Picks use numbers **9001–9099**. Number 9000 is reserved. Admin creation takes the first free number when one is omitted. An administrator can change the number within the range. Picks numbers cannot overlap creator channels or existing genre blocks.
 
 An enabled Picks channel appears when it has at least one playable video and the current **UTC calendar date** falls within its optional start and end dates, inclusive. Clearing either date removes that limit. At UTC midnight, the public cache uses a new key, so an expired channel disappears without an admin action.
 

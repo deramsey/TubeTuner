@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { YouTubeClient } from './client';
+import { normalizeVideo, YouTubeClient } from './client';
 import { ChannelNotFoundError, QuotaExceededError, YouTubeApiError } from './errors';
 import {
   FIXTURE_CHANNEL_NO_UPLOADS,
@@ -82,6 +82,14 @@ describe('YouTubeClient', () => {
     const page2 = await client.listUploads('UUHnyfMqiRRG1u-2MsSQLbXA', page1.nextPageToken);
     expect(page2.items.map((i) => i.videoId)).toEqual(['ArchLive001']);
     expect(page2.nextPageToken).toBeNull();
+  });
+
+  it('normalizes source creator titles when present', () => {
+    const raw = makeRawVideo();
+    const original = normalizeVideo(raw);
+    expect(original).not.toHaveProperty('channelTitle');
+    expect(normalizeVideo({ ...raw, snippet: { ...raw.snippet, channelTitle: 'Source Creator' } }))
+      .toEqual({ ...original, channelTitle: 'Source Creator' });
   });
 
   it('batches getVideos into chunks of 50 and deduplicates IDs', async () => {
