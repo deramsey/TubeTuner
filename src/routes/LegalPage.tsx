@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 
 type LegalPageKind = 'about' | 'terms' | 'privacy';
 
-const contact = '[CONTACT_EMAIL]';
+const contact = 'couchwave@deramcreative.com';
 
 function CopyLink({ href, children }: { href: string; children: ReactNode }) {
   return <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>;
