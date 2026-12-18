@@ -15,6 +15,7 @@ export default function Watch() {
   const fixtureMode = isFixtureMode();
   const stageRef = useRef<HTMLDivElement>(null);
   const playerRef = useRef<HTMLDivElement>(null);
+  const lastFocusedControl = useRef<HTMLElement | null>(null);
   const engineRef = useRef<CouchWavePlayerEngine | null>(null);
   const swipeStart = useRef<number | null>(null);
   const idleTimer = useRef<number | null>(null);
@@ -84,7 +85,7 @@ export default function Watch() {
       : 0;
   const activeNext = fixtureMode
     ? fixtureNext
-    : playback?.upNext
+    : playback?.channelNumber === selectedNumber && playback.upNext
       ? { ...playback.upNext, thumbnailUrl: '', end: playback.upNext.start }
       : null;
   const activeChannel = channel ?? null;
@@ -276,25 +277,48 @@ export default function Watch() {
   }, []);
 
   useEffect(() => {
+    const media = window.matchMedia('(max-width: 767px)');
+    const onChange = () => {
+      const active = document.activeElement === document.body ? lastFocusedControl.current : document.activeElement;
+      if (active instanceof HTMLElement) {
+        const container = active.closest('.watch-controls');
+        if (container && !active.getClientRects().length) {
+          Array.from(container.querySelectorAll<HTMLElement>('button:not(:disabled), select:not(:disabled)'))
+            .find((control) => control.getClientRects().length > 0)?.focus();
+        }
+      }
+      if (!media.matches) setMoreOpen(false);
+    };
+    media.addEventListener('change', onChange);
+    return () => media.removeEventListener('change', onChange);
+  }, []);
+
+  useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.ctrlKey || event.metaKey || event.altKey) return;
       if (event.target instanceof HTMLElement && (event.target.isContentEditable || event.target.matches('input, textarea'))) return;
+      const moveControlFocus = (target: HTMLElement, key: string) => {
+        const container = target.closest('.watch-controls');
+        if (!container) return;
+        const controls = Array.from(container.querySelectorAll<HTMLElement>('button:not(:disabled), select:not(:disabled)'))
+          .filter((control) => control.getClientRects().length > 0);
+        const index = controls.indexOf(target);
+        const step = key === 'ArrowUp' || key === 'ArrowLeft' ? -1 : 1;
+        if (index >= 0) { event.preventDefault(); controls[(index + step + controls.length) % controls.length]?.focus(); }
+      };
       if (event.target instanceof HTMLSelectElement) {
         if (event.key.toLowerCase() === 'z') {
           event.preventDefault();
           chooseSleep(sleepMinutes[(sleepMinutes.indexOf(sleepChoice) + 1) % sleepMinutes.length]!);
         }
+        if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') moveControlFocus(event.target, event.key);
         return;
       }
       if (event.key === 'Escape' && helpOpen) { setHelpOpen(false); return; }
       if (event.key === 'Escape' && guideOpen) { setGuideOpen(false); return; }
       wakeBar();
       if (event.target instanceof HTMLElement && event.target.closest('.watch-controls') && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) {
-        const controls = Array.from(event.target.closest('.watch-controls')!.querySelectorAll<HTMLElement>('button:not(:disabled), select:not(:disabled)'))
-          .filter((control) => control.getClientRects().length > 0);
-        const index = controls.indexOf(event.target);
-        const step = event.key === 'ArrowUp' || event.key === 'ArrowLeft' ? -1 : 1;
-        if (index >= 0) { event.preventDefault(); controls[(index + step + controls.length) % controls.length]?.focus(); }
+        moveControlFocus(event.target, event.key);
         return;
       }
       if (/^[0-9]$/.test(event.key)) {
@@ -430,13 +454,19 @@ export default function Watch() {
               {playback?.status === 'error' && playback.errorMessage && <p className="inline-error" role="alert">{playback.errorMessage}</p>}
               {toast && <Toast message={toast} />}
             </div>
-            <div className={`watch-controls ${moreOpen ? 'is-expanded' : ''}`} aria-label="Playback controls">
+            <div className={`watch-controls ${moreOpen ? 'is-expanded' : ''}`} aria-label="Playback controls" onFocusCapture={(event) => {
+              if (event.target instanceof HTMLElement) lastFocusedControl.current = event.target;
+            }} onBlurCapture={(event) => {
+              if (event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)) lastFocusedControl.current = null;
+            }}>
               <Button variant="ghost" size="sm" disabled={sleepEnded} onClick={() => { setFixtureStartOver(true); engineRef.current?.startOver(); }}>Start Over</Button>
               <Button variant={fixtureStartOver || playback?.mode === 'startover' ? 'secondary' : 'primary'} size="sm" disabled={sleepEnded} onClick={() => { setFixtureStartOver(false); engineRef.current?.goLive(); }}>
                 {fixtureStartOver || playback?.mode === 'startover' ? 'Back to Live' : '● Live'}
               </Button>
               <IconButton label="Channel up" onClick={() => surf(1)}>▲</IconButton>
               <IconButton label="Channel down" onClick={() => surf(-1)}>▼</IconButton>
+              <Button className="watch-controls__phone-surprise" onClick={surprise} disabled={channelList.length < 2}>Surprise me</Button>
+              <Button className="watch-controls__more" aria-expanded={moreOpen} aria-controls="watch-secondary-actions watch-secondary-settings" onClick={() => setMoreOpen((open) => !open)}>More</Button>
               <div className="watch-controls__secondary" id="watch-secondary-actions">
               <IconButton label={activeChannel && favorites.includes(activeChannel.number) ? 'Remove favorite' : 'Add favorite'} pressed={Boolean(activeChannel && favorites.includes(activeChannel.number))} onClick={toggleFavorite}>★</IconButton>
               <IconButton label="Open guide" onClick={toggleGuide}>▦</IconButton>
@@ -457,8 +487,7 @@ export default function Watch() {
               </IconButton>
               <IconButton label="Toggle fullscreen" onClick={toggleFullscreen}>⛶</IconButton>
               </div>
-              <Button onClick={surprise} disabled={channelList.length < 2}>Surprise me</Button>
-              <Button className="watch-controls__more" aria-expanded={moreOpen} aria-controls="watch-secondary-actions watch-secondary-settings" onClick={() => setMoreOpen((open) => !open)}>More</Button>
+              <Button className="watch-controls__desktop-surprise" onClick={surprise} disabled={channelList.length < 2}>Surprise me</Button>
               <div className="watch-controls__secondary" id="watch-secondary-settings">
               <Button onClick={() => { if (previousNumber !== undefined) tune(previousNumber); }} disabled={previousNumber === undefined}>Last channel</Button>
               <label className="sleep-control">Sleep
@@ -469,7 +498,7 @@ export default function Watch() {
                   {sleepMinutes.map((minutes) => <option key={minutes} value={minutes}>{minutes ? `${minutes} min` : 'Off'}</option>)}
                 </select>
               </label>
-              <Button onClick={() => setHelpOpen((open) => !open)} aria-expanded={helpOpen} aria-controls="watch-shortcuts">Help</Button>
+              <Button onClick={() => setHelpOpen((open) => !open)} aria-expanded={helpOpen} aria-controls={helpOpen ? 'watch-shortcuts' : undefined}>Help</Button>
               </div>
             </div>
             {helpOpen && <div className="watch-help" id="watch-shortcuts" role="region" aria-label="Keyboard shortcuts">
@@ -479,6 +508,18 @@ export default function Watch() {
           </div>
         </div>
       </div>
+      {!guideOpen && (
+        <aside className="phone-channel-list" aria-label="Channels">
+          <h2>Channels</h2>
+          <div className="phone-channel-list__rows">
+            {channelList.map((item) => (
+              <button type="button" className="phone-channel-list__channel" key={item.id} aria-current={item.number === activeChannel?.number ? 'true' : undefined} onClick={() => tune(item.number)}>
+                <span className="channel-number">{item.number}</span><span>{item.title}</span>
+              </button>
+            ))}
+          </div>
+        </aside>
+      )}
       {guideOpen && (
         <aside className="mini-guide" aria-label="Guide">
           <div className="mini-guide__header">

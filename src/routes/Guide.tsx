@@ -96,9 +96,18 @@ export default function Guide() {
   useEffect(() => {
     if (!pendingFocus.current) return;
     pendingFocus.current = false;
-    scrollRef.current
-      ?.querySelector<HTMLElement>(`[data-row="${focusCell.row}"][data-col="${focusCell.col}"]`)
-      ?.focus({ preventScroll: true });
+    const cell = scrollRef.current?.querySelector<HTMLElement>(`[data-row="${focusCell.row}"][data-col="${focusCell.col}"]`);
+    const grid = gridRef.current;
+    if (!cell || !grid) return;
+    cell.focus({ preventScroll: true });
+    if (focusCell.col > 0) {
+      const rect = cell.getBoundingClientRect();
+      const gridRect = grid.getBoundingClientRect();
+      const stickyWidth = grid.querySelector<HTMLElement>('.guide-channel-column')?.getBoundingClientRect().width ?? 0;
+      const left = gridRect.left + stickyWidth;
+      if (rect.width > gridRect.right - left || rect.left < left) grid.scrollLeft += rect.left - left;
+      else if (rect.right > gridRect.right) grid.scrollLeft += rect.right - gridRect.right;
+    }
   });
 
   const onGridKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -163,7 +172,9 @@ export default function Guide() {
         </div>
       )}
       {channels.length > 0 && <div className="guide-grid-shell">
-        <div ref={gridRef} className="guide-grid" role="grid" aria-label="Channel guide" tabIndex={0} aria-rowcount={channels.length + 1} aria-colcount={COLUMN_COUNT} onKeyDown={onGridKeyDown}>
+        <div ref={gridRef} className="guide-grid" role="grid" aria-label="Channel guide" tabIndex={0} aria-rowcount={channels.length + 1} aria-colcount={COLUMN_COUNT} onKeyDown={onGridKeyDown} onScroll={(event) => {
+          event.currentTarget.style.setProperty('--guide-scroll-left', `${event.currentTarget.scrollLeft}px`);
+        }}>
           <div className="guide-time-header" role="row" aria-rowindex={1}>
             <div className="guide-channel-column" role="columnheader">Channel</div>
             {ticks.map((tick) => (
@@ -178,7 +189,10 @@ export default function Guide() {
                 <span
                   className="guide-now-line"
                   aria-hidden="true"
-                  style={{ left: `calc(var(--guide-channel-width) + ${(nowOffset / PERIOD_MS) * periodWidth}px)` }}
+                  style={{
+                    left: `calc(var(--guide-channel-width) + ${(nowOffset / PERIOD_MS) * periodWidth}px)`,
+                    clipPath: `inset(0 0 0 clamp(0px, calc(var(--guide-scroll-left, 0px) - ${(nowOffset / PERIOD_MS) * periodWidth}px), 2px))`,
+                  }}
                 />
               )}
               {visibleChannels.map((channel, visibleIndex) => {

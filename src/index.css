@@ -126,7 +126,7 @@ body.tv-mode .cw-button, body.tv-mode .cw-icon-button, body.tv-mode .cw-chip { m
 .now-bar__next small { grid-column: 2; overflow: hidden; font-size: 1em; text-overflow: ellipsis; white-space: nowrap; }
 .watch-controls { min-width: 0; max-width: 620px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .watch-controls__secondary { display: contents; }
-.watch-controls .watch-controls__more { display: none; }
+.watch-controls .watch-controls__more, .watch-controls .watch-controls__phone-surprise { display: none; }
 .sleep-control { display: inline-flex; align-items: center; gap: 8px; padding: 0 8px; color: var(--color-text); }
 .sleep-control select { min-height: 44px; border: 1px solid var(--color-line); border-radius: 10px; padding: 0 8px; background: var(--color-elevated); color: var(--color-text); cursor: pointer; }
 .sleep-status { color: var(--color-text); font-size: 1em; }
@@ -141,6 +141,7 @@ body.tv-mode .sleep-control select { min-height: 48px; }
 .mini-guide__channel.is-active { background: rgb(124 92 255 / 10%); box-shadow: inset 3px 0 #7c5cff; }
 .mini-guide__channel span { min-width: 0; display: grid; }
 .mini-guide__channel small { overflow: hidden; color: var(--color-muted); text-overflow: ellipsis; white-space: nowrap; }
+.phone-channel-list { display: none; }
 .channel-entry { justify-self: start; border: 1px solid var(--color-live); border-radius: 8px; padding: 2px 12px; background: var(--color-elevated); font: 600 24px var(--font-mono); }
 @media (prefers-reduced-motion: reduce) {
   .now-bar-slot, .bar-visible .now-bar-slot, .player-stage { transition: none; }
@@ -157,10 +158,10 @@ body.tv-mode .sleep-control select { min-height: 48px; }
 .guide-time-header { position: sticky; top: 0; z-index: 3; height: 48px; display: grid; grid-template-columns: var(--guide-channel-width) repeat(7, 220px); border-bottom: 1px solid var(--color-line); background: var(--color-elevated); }
 .guide-channel-column { position: sticky; left: 0; z-index: 4; display: flex; align-items: center; border-right: 1px solid var(--color-line); padding: 0 16px; background: var(--color-elevated); }
 .guide-time-cell { display: flex; align-items: center; border-right: 1px solid var(--color-line); padding: 0 12px; color: var(--color-muted); font: 600 12px var(--font-mono); }
-.guide-viewport { height: calc(100% - 48px); overflow-y: auto; overscroll-behavior: contain; }
+.guide-viewport { width: calc(var(--guide-channel-width) + 1540px); height: calc(100% - 48px); overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }
 .guide-row { position: absolute; left: 0; width: 1780px; height: 72px; display: grid; grid-template-columns: 240px repeat(7, 220px); will-change: transform; }
 .guide-now-line { position: absolute; z-index: 2; top: 0; bottom: 0; width: 2px; background: var(--color-live); pointer-events: none; }
-.guide-channel-cell { position: sticky; left: 0; z-index: 2; min-width: 0; display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: center; gap: 8px; border: 0; border-right: 1px solid var(--color-line); border-bottom: 1px solid var(--color-line); padding: 4px 8px; background: var(--color-surface); color: var(--color-text); text-align: left; cursor: pointer; }
+.guide-channel-cell { position: sticky; left: var(--guide-scroll-left, 0px); z-index: 2; min-width: 0; display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: center; gap: 8px; border: 0; border-right: 1px solid var(--color-line); border-bottom: 1px solid var(--color-line); padding: 4px 8px; background: var(--color-surface); color: var(--color-text); text-align: left; cursor: pointer; }
 .guide-channel-cell span { min-width: 0; display: grid; }
 .guide-channel-cell strong { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; line-height: 1.1; }
 .guide-channel-cell small { overflow: hidden; color: var(--color-muted); text-overflow: ellipsis; white-space: nowrap; }
@@ -181,18 +182,27 @@ body.tv-mode .sleep-control select { min-height: 48px; }
 }
 
 @media (max-width: 767px) {
-  .watch-layout { height: calc(100dvh - 64px); grid-template-rows: auto; align-content: start; padding: 8px; }
-  .watch-layout.has-guide { grid-template-rows: auto minmax(200px, 38dvh); }
+  .watch-layout { height: auto; min-height: calc(100dvh - 64px); overflow: visible; display: block; padding: 8px; }
   .watch-stage__player { flex: 0 0 max(200px, calc((100vw - 16px) * 9 / 16)); }
+  .now-bar-slot { display: none; transition: none; }
+  .bar-visible .now-bar-slot { display: block; transition: none; }
+  .now-bar-slot > .now-bar { min-height: 132px; overflow: visible; }
   .now-bar { grid-template-columns: 64px minmax(0, 1fr); min-height: 132px; }
   .watch-controls { grid-column: 1 / -1; }
   .watch-controls .cw-button { min-height: 44px; }
-  .watch-controls .watch-controls__more { display: inline-flex; order: 1; }
-  .watch-controls__secondary > * { order: 2; }
+  .watch-controls .watch-controls__more, .watch-controls .watch-controls__phone-surprise { display: inline-flex; }
+  .watch-controls .watch-controls__desktop-surprise { display: none; }
   .watch-controls:not(.is-expanded) .watch-controls__secondary { display: none; }
+  .phone-channel-list { display: block; margin-top: 12px; border: 1px solid var(--color-line); border-radius: var(--radius-card); padding: 12px 14px; background: var(--color-surface); }
+  .phone-channel-list h2 { margin: 0 0 8px; font: 600 18px var(--font-display); }
+  .phone-channel-list__rows { max-height: 260px; overflow-y: auto; }
+  .phone-channel-list__channel { width: 100%; min-height: 44px; display: flex; align-items: center; gap: 12px; border: 0; border-top: 1px solid var(--color-line); padding: 6px 8px; background: transparent; color: var(--color-text); text-align: left; cursor: pointer; }
+  .phone-channel-list__channel[aria-current="true"] { background: var(--color-elevated); }
+  .mini-guide { max-height: 38dvh; margin-top: 12px; }
   .guide-page { min-height: calc(100dvh - 64px); padding: 12px 8px 20px; }
   .guide-grid-shell { height: calc(100dvh - 208px); min-height: 380px; }
   .guide-time-header { grid-template-columns: var(--guide-channel-width) repeat(7, 180px); }
+  .guide-viewport { width: calc(var(--guide-channel-width) + 1260px); }
   .guide-channel-column { width: 180px; }
   .guide-row { width: 1440px; grid-template-columns: 180px repeat(7, 180px); }
   .guide-channel-cell { grid-template-columns: 58px minmax(0, 1fr); }

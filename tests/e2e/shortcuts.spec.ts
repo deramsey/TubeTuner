@@ -97,6 +97,11 @@ test('TV mode controls support D-pad focus and large targets', async ({ page }, 
   await expect(page.getByLabel('Sleep timer')).toBeFocused();
   await page.getByLabel('Sleep timer').selectOption('120');
   await expect(page.getByText('Sleep in 120 min')).toHaveCSS('font-size', '24px');
+  await page.getByLabel('Sleep timer').focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('button', { name: 'Help' })).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.getByLabel('Sleep timer')).toBeFocused();
   await assertNoOverlap(page);
 });
 
@@ -111,10 +116,18 @@ test('sleep expiry while hidden does not auto-rejoin when visible', async ({ pag
       __setHidden: (value: boolean) => { hidden = value; document.dispatchEvent(new Event('visibilitychange')); },
     });
   });
-  const channel = { id: 'test', number: 101, title: 'Test', avatarUrl: '', primaryGenre: 'science', genres: ['science'], youtubeUrl: 'https://www.youtube.com/' };
-  await page.route('**/api/lineup', (route) => route.fulfill({ json: { version: 'test', genres: [{ slug: 'science', name: 'Science', color: '#22D3EE', icon: 'atom', numberBlock: 100 }], channels: [channel] } }));
+  const channel = { id: 'test', number: 101, title: 'Test Mix', kind: 'mix', avatarUrl: '', primaryGenre: 'science', genres: ['science'], youtubeUrl: '' };
+  const secondChannel = { ...channel, id: 'test2', number: 102, title: 'Second Mix' };
+  await page.route('**/api/lineup', (route) => route.fulfill({ json: { version: 'test', genres: [{ slug: 'science', name: 'Science', color: '#22D3EE', icon: 'atom', numberBlock: 100 }], channels: [channel, secondChannel] } }));
   await page.route('**/api/time', (route) => route.fulfill({ json: { now: Date.now() } }));
-  await page.route('**/api/channels/101/schedule**', (route) => route.fulfill({ json: { channel, slots: [{ videoId: 'test', title: 'Test video', thumbnailUrl: '', start: Date.now() - 60_000, end: Date.now() + 4 * 60 * 60_000 }] } }));
+  await page.route('**/api/channels/*/schedule**', (route) => {
+    const selected = route.request().url().includes('/102/') ? secondChannel : channel;
+    const creator = { channelId: 'creator', channelNumber: 103, title: selected.number === 101 ? 'Prior Creator' : 'New Creator' };
+    return route.fulfill({ json: { channel: selected, slots: [
+      { videoId: 'test', title: 'Test video', thumbnailUrl: '', start: Date.now() - 60_000, end: Date.now() + 4 * 60 * 60_000, creator },
+      { videoId: 'next', title: 'Next video', thumbnailUrl: '', start: Date.now() + 4 * 60 * 60_000, end: Date.now() + 5 * 60 * 60_000, creator },
+    ] } });
+  });
   await page.route('**/iframe_api', (route) => route.fulfill({ contentType: 'text/javascript', body: `
     window.__playerCalls = [];
     window.YT = { PlayerState: { UNSTARTED: -1, ENDED: 0, PLAYING: 1, PAUSED: 2, BUFFERING: 3, CUED: 5 },
@@ -135,6 +148,7 @@ test('sleep expiry while hidden does not auto-rejoin when visible', async ({ pag
   ` }));
   await page.goto('/c/101');
   await expect.poll(() => page.evaluate(() => (window as unknown as { __playerCalls?: string[] }).__playerCalls?.includes('load') ?? false)).toBe(true);
+  await expect(page.locator('.now-bar__next')).toContainText('Prior Creator');
   await page.getByLabel('Sleep timer').selectOption('15');
   await page.evaluate(() => (window as unknown as { __setHidden: (hidden: boolean) => void }).__setHidden(true));
   await page.clock.fastForward(15 * 60_000);
@@ -143,6 +157,10 @@ test('sleep expiry while hidden does not auto-rejoin when visible', async ({ pag
   await page.evaluate(() => (window as unknown as { __setHidden: (hidden: boolean) => void }).__setHidden(false));
   const loadsAfter = await page.evaluate(() => (window as unknown as { __playerCalls: string[] }).__playerCalls.filter((call) => call === 'load').length);
   expect(loadsAfter).toBe(loadsBefore);
+  await page.getByRole('button', { name: 'Channel up' }).click();
+  await expect(page).toHaveURL(/\/c\/102/);
+  await expect(page.locator('.now-bar__next')).not.toContainText('Prior Creator');
   await page.getByRole('button', { name: 'Play live' }).click();
   await expect.poll(() => page.evaluate(() => (window as unknown as { __playerCalls: string[] }).__playerCalls.filter((call) => call === 'load').length)).toBe(loadsBefore + 1);
+  await expect(page.locator('.now-bar__next')).toContainText('New Creator');
 });
