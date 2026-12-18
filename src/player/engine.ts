@@ -1,4 +1,5 @@
 import type { ReportRequest, ScheduleResponse, Slot, SlotCreator } from '../../shared/contract';
+import { readLocal, writeLocal } from '../lib/storage';
 import { ServerClock } from './clock';
 import { loadYouTubeIframeApi } from './iframe-api';
 import {
@@ -24,6 +25,8 @@ const DEFAULT_SCHEDULE_WINDOW_MS = 6 * 60 * 60 * 1_000;
 const DEFAULT_SCHEDULE_LOOKBACK_MS = 60 * 1_000;
 const DEFAULT_MAX_CONSECUTIVE_ERRORS = 3;
 const LIVE_DRIFT_TOLERANCE_SEC = 2;
+const DEFAULT_VOLUME = 100;
+const SETTINGS_STORAGE_KEY = 'settings';
 
 /** Video-specific YouTube IFrame error codes that warrant skipping to the next slot (MVP.md §7.5). */
 const SKIPPABLE_ERROR_CODES = new Set([2, 5, 100, 101, 150]);
@@ -46,7 +49,8 @@ export interface PlaybackState {
   /** Source creator of the active slot (present only on mix-channel slots; MVP §6.4). */
   creator?: SlotCreator;
   upNext?: { videoId: string; title: string; start: number; creator?: SlotCreator };
-  muted?: boolean;
+  volume: number; // 0-100
+  muted: boolean;
   /** True when muted autoplay recovery exhausted its retries and requires a user click ("Tap to play"). */
   needsUserPlay?: boolean;
   errorCode?: number;
@@ -60,6 +64,8 @@ export interface PlayerEngine {
   startOver(): void; // current video from 0
   goLive(): void;
   setMuted(m: boolean): void;
+  setVolume(volume: number): void;
+  getVolume(): number;
   subscribe(fn: (s: PlaybackState) => void): () => void;
   destroy(): void;
 }
@@ -71,6 +77,8 @@ export interface PlayerEngineOptions {
   host?: string;
   /** Initial muted preference (e.g. from tt:settings.startMuted). */
   startMuted?: boolean;
+  /** Initial volume override (0-100). Defaults to tt:settings.volume or 100. */
+  volume?: number;
   /** Delay before first autoplay-blocked watchdog check (default schedule: 1500/4000/8000ms). */
   autoplayTimeoutMs?: number;
   /** Explicit bounded watchdog check delays in ms from load start (default [1500, 4000, 8000]). */
@@ -119,8 +127,33 @@ const INITIAL_STATE: PlaybackState = {
   mode: 'live',
   behindLiveSec: 0,
   status: 'idle',
+  volume: DEFAULT_VOLUME,
   muted: false,
 };
+
+function clampVolume(value: number): number {
+  return Math.round(Math.min(100, Math.max(0, value)));
+}
+
+function readStoredVolume(): number {
+  const settings = readLocal<unknown>(SETTINGS_STORAGE_KEY, null);
+  if (settings && typeof settings === 'object' && 'volume' in settings) {
+    const raw = (settings as { volume?: unknown }).volume;
+    if (typeof raw === 'number' && Number.isFinite(raw)) {
+      return clampVolume(raw);
+    }
+  }
+  return DEFAULT_VOLUME;
+}
+
+function persistStoredVolume(volume: number): void {
+  const existing = readLocal<unknown>(SETTINGS_STORAGE_KEY, null);
+  const base =
+    existing && typeof existing === 'object' && !Array.isArray(existing)
+      ? (existing as Record<string, unknown>)
+      : {};
+  writeLocal(SETTINGS_STORAGE_KEY, { ...base, volume });
+}
 
 function findSlotIndexAt(slots: readonly Slot[], nowMs: number): number {
   for (let i = 0; i < slots.length; i += 1) {
@@ -214,6 +247,8 @@ export class CouchWavePlayerEngine implements PlayerEngine {
   private consecutiveErrors = 0;
   private pendingRejoinOnVisible = false;
   private isPlayerVisible = true;
+  private volume: number;
+  private lastNonZeroVolume: number;
   private muted: boolean;
   private userUnmuted = false;
   private autoUnmuteAttempted = false;
@@ -243,7 +278,12 @@ export class CouchWavePlayerEngine implements PlayerEngine {
   constructor(options: PlayerEngineOptions = {}) {
     this.host = options.host ?? DEFAULT_PLAYER_HOST;
     this.preferredStartMuted = options.startMuted ?? false;
-    this.muted = this.preferredStartMuted;
+    this.volume =
+      typeof options.volume === 'number' && Number.isFinite(options.volume)
+        ? clampVolume(options.volume)
+        : readStoredVolume();
+    this.lastNonZeroVolume = this.volume > 0 ? this.volume : DEFAULT_VOLUME;
+    this.muted = this.preferredStartMuted || this.volume === 0;
     this.autoplayCheckDelaysMs = options.autoplayCheckDelaysMs
       ? [...options.autoplayCheckDelaysMs].sort((a, b) => a - b)
       : options.autoplayTimeoutMs !== undefined
@@ -298,7 +338,7 @@ export class CouchWavePlayerEngine implements PlayerEngine {
         }
       });
 
-    this.state = { ...INITIAL_STATE, muted: this.muted };
+    this.state = { ...INITIAL_STATE, volume: this.volume, muted: this.muted };
   }
 
   getState(): PlaybackState {
@@ -398,6 +438,7 @@ export class CouchWavePlayerEngine implements PlayerEngine {
               this.playerReady = true;
               this.configureIframeAttributes(target);
               this.ensureObservingLiveElement(target);
+              target.setVolume?.(this.volume);
               if (this.muted) {
                 target.mute();
               }
@@ -693,6 +734,10 @@ export class CouchWavePlayerEngine implements PlayerEngine {
       this.player.playVideo();
     } else {
       this.beginLoadTracking(true);
+      this.player.setVolume?.(this.volume);
+      if (this.muted) {
+        this.player.mute();
+      }
       this.player.loadVideoById({ videoId: slot.videoId, startSeconds: 0 });
     }
     this.startAutoplayWatchdog();
@@ -712,6 +757,53 @@ export class CouchWavePlayerEngine implements PlayerEngine {
     this.playSlot(idx, 'live');
   }
 
+  getVolume(): number {
+    return this.volume;
+  }
+
+  setVolume(volume: number): void {
+    if (!Number.isFinite(volume)) return;
+    const clamped = clampVolume(volume);
+    const wasMuted = this.muted;
+    const wasBlocked = this.state.status === 'blocked-autoplay';
+
+    this.volume = clamped;
+    if (clamped > 0) {
+      this.lastNonZeroVolume = clamped;
+    }
+    persistStoredVolume(clamped);
+
+    if (clamped === 0) {
+      this.muted = true;
+      this.clearAutoUnmuteTimers();
+      // Setting volume to 0 explicitly cancels any future auto-unmute attempt.
+      this.autoUnmuteAttempted = true;
+      this.player?.setVolume?.(0);
+      this.player?.mute();
+      this.emit({ volume: 0, muted: true });
+      return;
+    }
+
+    this.player?.setVolume?.(clamped);
+    let nextStatus = this.state.status;
+    if (wasMuted) {
+      this.muted = false;
+      this.clearAutoUnmuteTimers();
+      this.userUnmuted = true;
+      if (this.player) {
+        this.player.unMute();
+        if (wasBlocked || this.player.getPlayerState() !== YTPlayerState.PLAYING) {
+          this.player.playVideo();
+        }
+      }
+      if (wasBlocked) {
+        nextStatus =
+          this.player?.getPlayerState() === YTPlayerState.PLAYING ? 'playing' : 'loading';
+      }
+    }
+    this.emit({ volume: clamped, muted: this.muted, status: nextStatus });
+  }
+
   setMuted(m: boolean): void {
     this.muted = m;
     this.clearAutoUnmuteTimers();
@@ -720,6 +812,10 @@ export class CouchWavePlayerEngine implements PlayerEngine {
       this.autoUnmuteAttempted = true;
     } else {
       this.userUnmuted = true;
+      if (this.volume === 0) {
+        this.volume = this.lastNonZeroVolume > 0 ? this.lastNonZeroVolume : DEFAULT_VOLUME;
+        persistStoredVolume(this.volume);
+      }
     }
     const wasBlocked = this.state.status === 'blocked-autoplay';
     if (this.player) {
@@ -727,9 +823,7 @@ export class CouchWavePlayerEngine implements PlayerEngine {
         this.player.mute();
       } else {
         this.player.unMute();
-        if ((this.player.getVolume?.() ?? 0) === 0) {
-          this.player.setVolume?.(100);
-        }
+        this.player.setVolume?.(this.volume);
         if (wasBlocked || this.player.getPlayerState() !== YTPlayerState.PLAYING) {
           this.player.playVideo();
         }
@@ -741,7 +835,7 @@ export class CouchWavePlayerEngine implements PlayerEngine {
           ? 'playing'
           : 'loading'
         : this.state.status;
-    this.emit({ muted: m, status: nextStatus });
+    this.emit({ volume: this.volume, muted: m, status: nextStatus });
   }
 
   private playSlot(
@@ -808,6 +902,7 @@ export class CouchWavePlayerEngine implements PlayerEngine {
       mode,
       behindLiveSec,
       status: shouldStartMuted && !this.preferredStartMuted ? 'blocked-autoplay' : 'loading',
+      volume: this.volume,
       muted: this.muted,
       needsUserPlay: false,
       creator,
@@ -817,6 +912,7 @@ export class CouchWavePlayerEngine implements PlayerEngine {
         : { errorCode: undefined, errorMessage: undefined, lastErrorVideoId: undefined }),
     });
 
+    this.player.setVolume?.(this.volume);
     if (this.muted) {
       this.player.mute();
     }
@@ -865,6 +961,7 @@ export class CouchWavePlayerEngine implements PlayerEngine {
     const slot = this.slots[this.currentSlotIndex];
     if (!slot) return;
     this.muted = true;
+    this.player.setVolume?.(this.volume);
     this.player.mute();
     const nowMs = this.clock.now();
     const rawOffset =
@@ -954,6 +1051,7 @@ export class CouchWavePlayerEngine implements PlayerEngine {
       this.destroyed ||
       !this.player ||
       this.preferredStartMuted ||
+      this.volume === 0 ||
       this.autoUnmuteAttempted ||
       this.autoUnmuteTimer !== null ||
       this.autoUnmuteVerifying ||
@@ -968,6 +1066,7 @@ export class CouchWavePlayerEngine implements PlayerEngine {
         this.destroyed ||
         !this.player ||
         this.preferredStartMuted ||
+        this.volume === 0 ||
         this.autoUnmuteAttempted ||
         !this.muted ||
         this.state.status !== 'blocked-autoplay'
@@ -979,8 +1078,8 @@ export class CouchWavePlayerEngine implements PlayerEngine {
       this.autoUnmuteVerifying = true;
       this.muted = false;
       this.player.unMute();
-      this.player.setVolume?.(100);
-      this.emit({ status: 'playing', muted: false });
+      this.player.setVolume?.(this.volume);
+      this.emit({ status: 'playing', volume: this.volume, muted: false });
 
       this.autoUnmuteVerifyTimer = setTimeout(() => {
         this.autoUnmuteVerifyTimer = null;
@@ -1002,6 +1101,7 @@ export class CouchWavePlayerEngine implements PlayerEngine {
     this.clearAutoUnmuteTimers();
     if (this.destroyed || !this.player) return;
     this.muted = true;
+    this.player.setVolume?.(this.volume);
     this.player.mute();
     this.player.playVideo();
     this.emit({ status: 'blocked-autoplay', muted: true });
@@ -1015,6 +1115,7 @@ export class CouchWavePlayerEngine implements PlayerEngine {
         this.consecutiveErrors = 0;
         this.awaitingPlaybackForLoad = false;
         this.clearAutoplayTimer();
+        this.player?.setVolume?.(this.volume);
         const wasBlockedAutoplay = this.state.status === 'blocked-autoplay';
         // Keep 'blocked-autoplay' until the user taps for sound or one-shot auto-unmute succeeds.
         this.emit({

@@ -23,6 +23,7 @@ interface FakePlayerHarness {
 
 function createFakePlayer(options: YTPlayerOptions): FakePlayerHarness {
   let muted = false;
+  let volume = 0;
   const attrs = new Map<string, string>();
   const iframe: FakeIframe = {
     attrs,
@@ -56,8 +57,10 @@ function createFakePlayer(options: YTPlayerOptions): FakePlayerHarness {
         muted = false;
       }),
       isMuted: vi.fn(() => muted),
-      getVolume: vi.fn(() => 0),
-      setVolume: vi.fn(),
+      getVolume: vi.fn(() => volume),
+      setVolume: vi.fn((v: number) => {
+        volume = v;
+      }),
       getCurrentTime: vi.fn(() => harness.currentTime),
       getPlayerState: vi.fn(() => harness.ytState),
       getIframe: vi.fn(() => iframe as unknown as HTMLIFrameElement),
@@ -928,5 +931,161 @@ describe('CouchWavePlayerEngine (MVP.md §7.5)', () => {
     expect(ctx2.engine.getState().status).toBe('paused');
     expect(vi.mocked(ctx2.getHarness().player.loadVideoById).mock.calls.length).toBe(loadsBefore2);
     ctx2.engine.destroy();
+  });
+
+  it('exposes volume API, clamps 0-100, persists in tt:settings, and restores on new instance (TT-G14b)', async () => {
+    const store = new Map<string, string>();
+    store.set('tt:settings', JSON.stringify({ startMuted: false, customFlag: true }));
+    vi.stubGlobal('window', {
+      location: { origin: 'https://couchwave.test' },
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      innerWidth: 1280,
+      innerHeight: 720,
+      localStorage: {
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => {
+          store.set(k, v);
+        },
+        removeItem: (k: string) => {
+          store.delete(k);
+        },
+      },
+    });
+
+    const ctx = setupEngine();
+    expect(ctx.engine.getVolume()).toBe(100);
+    expect(ctx.engine.getState().volume).toBe(100);
+    expect(ctx.engine.getState().muted).toBe(false);
+
+    await ctx.mount();
+    const h = ctx.getHarness();
+    expect(h.player.setVolume).toHaveBeenCalledWith(100);
+
+    ctx.engine.setVolume(62.6);
+    expect(ctx.engine.getVolume()).toBe(63);
+    expect(ctx.engine.getState().volume).toBe(63);
+    expect(h.player.setVolume).toHaveBeenLastCalledWith(63);
+    expect(JSON.parse(store.get('tt:settings')!)).toEqual({
+      startMuted: false,
+      customFlag: true,
+      volume: 63,
+    });
+
+    // Clamping + non-finite guard
+    ctx.engine.setVolume(150);
+    expect(ctx.engine.getVolume()).toBe(100);
+    ctx.engine.setVolume(-20);
+    expect(ctx.engine.getVolume()).toBe(0);
+    expect(ctx.engine.getState().muted).toBe(true);
+    ctx.engine.setVolume(Number.NaN);
+    ctx.engine.setVolume(Number.POSITIVE_INFINITY);
+    expect(ctx.engine.getVolume()).toBe(0);
+
+    // Unmuting from 0 restores last non-zero volume (100) and persists
+    ctx.engine.setMuted(false);
+    expect(ctx.engine.getVolume()).toBe(100);
+    expect(ctx.engine.getState().muted).toBe(false);
+    expect(h.player.setVolume).toHaveBeenLastCalledWith(100);
+    expect(JSON.parse(store.get('tt:settings')!).volume).toBe(100);
+
+    // Save 42 and verify a fresh engine restores it on construction and onReady
+    ctx.engine.setVolume(42);
+    ctx.engine.destroy();
+
+    const ctx2 = setupEngine();
+    expect(ctx2.engine.getVolume()).toBe(42);
+    expect(ctx2.engine.getState().volume).toBe(42);
+    expect(ctx2.engine.getState().muted).toBe(false);
+    await ctx2.mount();
+    expect(ctx2.getHarness().player.setVolume).toHaveBeenCalledWith(42);
+    ctx2.engine.destroy();
+  });
+
+  it('applies saved volume on every new video and during TT-G9 auto-unmute (TT-G14b)', async () => {
+    vi.useFakeTimers();
+    const ctx = setupEngine({
+      volume: 35,
+      hasUserGesture: () => false,
+      hadSessionGesture: () => true,
+      autoUnmuteDelayMs: 1_000,
+      autoUnmuteVerifyMs: 1_500,
+    });
+    await ctx.mount();
+    const h = ctx.getHarness();
+
+    await ctx.engine.tune(101);
+    expect(ctx.engine.getState().status).toBe('blocked-autoplay');
+    expect(ctx.engine.getState().muted).toBe(true);
+    expect(ctx.engine.getState().volume).toBe(35);
+    expect(h.player.setVolume).toHaveBeenLastCalledWith(35);
+
+    // Muted playback starts -> 1s later TT-G9 auto-unmutes at saved volume 35 (not 100)
+    h.triggerState(YTPlayerState.PLAYING);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(ctx.engine.getState().muted).toBe(false);
+    expect(ctx.engine.getState().status).toBe('playing');
+    expect(h.player.unMute).toHaveBeenCalled();
+    expect(h.player.setVolume).toHaveBeenLastCalledWith(35);
+
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(ctx.engine.getState().muted).toBe(false);
+
+    // Surf to channel 102 and verify volume 35 is re-applied
+    vi.mocked(h.player.setVolume!).mockClear();
+    await ctx.engine.tune(102);
+    expect(h.player.setVolume).toHaveBeenCalledWith(35);
+    h.triggerState(YTPlayerState.PLAYING);
+    expect(h.player.setVolume).toHaveBeenLastCalledWith(35);
+    ctx.engine.destroy();
+  });
+
+  it('unmutes and exits blocked-autoplay when raising volume > 0; never auto-unmutes when stored volume is 0 (TT-G14b)', async () => {
+    vi.useFakeTimers();
+    const ctx = setupEngine({
+      volume: 50,
+      hasUserGesture: () => false,
+      hadSessionGesture: () => true,
+      autoUnmuteDelayMs: 1_000,
+    });
+    await ctx.mount();
+    const h = ctx.getHarness();
+
+    await ctx.engine.tune(101);
+    h.triggerState(YTPlayerState.PLAYING);
+    expect(ctx.engine.getState().status).toBe('blocked-autoplay');
+    expect(ctx.engine.getState().muted).toBe(true);
+
+    // Raising volume while in blocked-autoplay acts like explicit unmute
+    ctx.engine.setVolume(70);
+    expect(ctx.engine.getState().muted).toBe(false);
+    expect(ctx.engine.getState().volume).toBe(70);
+    expect(ctx.engine.getState().status).toBe('playing');
+    expect(h.player.unMute).toHaveBeenCalled();
+    expect(h.player.setVolume).toHaveBeenLastCalledWith(70);
+    ctx.engine.destroy();
+
+    // Stored volume 0 starts muted and never auto-unmutes
+    const ctxZero = setupEngine({
+      volume: 0,
+      hasUserGesture: () => false,
+      hadSessionGesture: () => true,
+      autoUnmuteDelayMs: 1_000,
+    });
+    expect(ctxZero.engine.getState().muted).toBe(true);
+    expect(ctxZero.engine.getState().volume).toBe(0);
+    await ctxZero.mount();
+    const hz = ctxZero.getHarness();
+    await ctxZero.engine.tune(101);
+    hz.triggerState(YTPlayerState.PLAYING);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(ctxZero.engine.getState().muted).toBe(true);
+    expect(hz.player.unMute).not.toHaveBeenCalled();
+
+    // Explicit unmute from initial volume 0 falls back to 100
+    ctxZero.engine.setMuted(false);
+    expect(ctxZero.engine.getState().muted).toBe(false);
+    expect(ctxZero.engine.getVolume()).toBe(100);
+    ctxZero.engine.destroy();
   });
 });
