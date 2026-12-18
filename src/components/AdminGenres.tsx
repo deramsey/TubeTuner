@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import type { AdminChannel, Genre } from '../../shared/contract';
 import { apiJson, jsonBody } from '../lib/api';
+import { channelIcons, pickerColor } from '../lib/presentation';
 import { Button, Card, ChannelBadge } from './index';
 
 export interface AdminGenre extends Genre {
@@ -8,8 +9,6 @@ export interface AdminGenre extends Genre {
   liveChannelCount: number;
   mixStatus: string;
 }
-
-const icons = ['atom', 'cpu', 'chip', 'gamepad', 'gamepad-2', 'smile', 'laugh', 'fork', 'utensils', 'compass', 'hammer', 'landmark', 'car', 'palette'];
 
 interface GenreDraft {
   name: string;
@@ -33,12 +32,6 @@ function nextBlock(genres: AdminGenre[], channels: AdminChannel[]): number {
 function slugFor(name: string): string {
   return name.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
     .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64).replace(/-+$/g, '');
-}
-
-function pickerColor(color: string): string {
-  if (/^#[0-9a-f]{6}$/i.test(color)) return color;
-  if (/^#[0-9a-f]{3}$/i.test(color)) return `#${[...color.slice(1)].map((digit) => digit + digit).join('')}`;
-  return '#7c5cff';
 }
 
 function initialDraft(block: number): GenreDraft {
@@ -74,7 +67,7 @@ function GenreFields({ draft, setDraft, prefix, editing, blockLocked }: {
         </label>
         <label htmlFor={`${prefix}-icon`}>Icon
           <select id={`${prefix}-icon`} value={draft.icon} onChange={(event) => update({ icon: event.target.value })}>
-            {icons.map((icon) => <option key={icon} value={icon}>{icon}</option>)}
+            {channelIcons.map((icon) => <option key={icon} value={icon}>{icon}</option>)}
           </select>
         </label>
         <label htmlFor={`${prefix}-block`}>Number block
@@ -138,7 +131,7 @@ export function AdminGenres({ genres, channels, onChange }: { genres: AdminGenre
               <Button onClick={() => {
                 setError(null);
                 setEditing(genre.slug);
-                setEditDraft({ ...genre, icon: icons.includes(genre.icon) ? genre.icon : 'atom', numberBlock: String(genre.numberBlock) });
+                setEditDraft({ ...genre, icon: channelIcons.includes(genre.icon) ? genre.icon : 'atom', numberBlock: String(genre.numberBlock) });
               }} aria-label={`Edit ${genre.name}`}>Edit</Button>
             </div>
             {editing === genre.slug && editDraft && <form className="admin-genre-form" onSubmit={(event) => void submit(event, editDraft, genre)}>

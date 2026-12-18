@@ -406,6 +406,20 @@ body.tv-mode .sleep-control select { min-height: 48px; }
 .admin-genre-color { min-width: 0; display: flex; gap: 8px; }
 .admin-genre-color input[type="color"] { flex: 0 0 44px; width: 44px; padding: 4px; cursor: pointer; }
 .admin-genre-preview { display: flex; align-items: center; gap: 10px; color: var(--color-muted); }
+.admin-picks-details { margin-top: 12px; }
+.admin-picks-details summary { width: fit-content; min-height: 44px; display: flex; align-items: center; color: var(--color-live); cursor: pointer; }
+.admin-picks-details summary::before { content: '▸'; margin-right: 8px; }
+.admin-picks-details[open] summary::before { content: '▾'; }
+.admin-picks-videos { display: grid; justify-items: start; gap: 10px; margin-top: 16px; border-top: 1px solid var(--color-line); padding-top: 16px; }
+.admin-picks-videos h4, .admin-picks-videos p { margin: 0; }
+.admin-picks-videos > p { color: var(--color-muted); }
+.admin-picks-videos textarea { width: 100%; min-height: 100px; border: 1px solid var(--color-line); border-radius: 9px; padding: 10px; background: #0c0f17; color: var(--color-text); resize: vertical; }
+.admin-picks-video-list { width: 100%; display: grid; gap: 8px; margin: 0; padding-left: 24px; }
+.admin-picks-video-list li { padding: 10px; border: 1px solid var(--color-line); border-radius: 9px; }
+.admin-picks-video-list li > span { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.admin-picks-video-list small { color: var(--color-muted); }
+.admin-picks-video-list .admin-form-actions { margin-top: 8px; }
+.admin-picks-results { overflow-wrap: anywhere; }
 .admin-table-wrap { max-width: 100%; overflow-x: auto; border: 1px solid var(--color-line); border-radius: 14px; background: rgb(18 22 33 / 82%); }
 .admin-table { width: 100%; min-width: 1120px; border-collapse: collapse; text-align: left; }
 .admin-table th { position: sticky; top: 0; padding: 13px 12px; background: var(--color-elevated); color: var(--color-muted); font: 600 11px var(--font-mono); letter-spacing: 0.07em; text-transform: uppercase; }
