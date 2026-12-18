@@ -1,15 +1,11 @@
-import { Link, useLocation } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
 import type { Lineup, NowNext } from '../../shared/contract';
-import { Button, Card, ChannelBadge, ProgressBar } from '../components';
+import { Button } from '../components';
+import { BrowseChannelCard } from '../components/BrowseChannelCard';
 import { useServerNow } from '../hooks/useServerNow';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useApiResource } from '../lib/api';
 import { fixtureLineup, fixtureSlot, isFixtureMode } from '../lib/fixtures';
-
-function progress(now: NowNext, nowMs: number): number {
-  const duration = now.now.end - now.now.start;
-  return duration > 0 ? Math.min(100, Math.max(0, ((nowMs - now.now.start) / duration) * 100)) : 0;
-}
 
 export default function Browse() {
   useDocumentTitle('Browse');
@@ -62,35 +58,12 @@ export default function Browse() {
           <section className="browse-shelf" key={id} aria-labelledby={`shelf-${id}`}>
             <header><span className="genre-dot" style={{ backgroundColor: color || '#7c5cff' }} /><h2 id={`shelf-${id}`}>{title}</h2><span>{channels.length} channels</span></header>
             <div className="browse-cards">
-              {channels.map((channel) => {
-                const nowNext = nowByNumber.get(channel.number);
-                const genre = lineup.genres.find((item) => item.slug === channel.primaryGenre);
-                return (
-                  <Card className="browse-card" key={channel.id}>
-                    <Link className="browse-card__tune" to={{ pathname: `/c/${channel.number}`, search: location.search }}>
-                      <div className="browse-card__image">
-                        {channel.kind !== 'mix' && nowNext?.now.thumbnailUrl
-                          ? <img src={nowNext.now.thumbnailUrl} alt="" width="480" height="270" loading="lazy" />
-                          : <ChannelBadge number={channel.number} title={channel.title} accent={genre?.color ?? '#7c5cff'} avatarUrl={channel.avatarUrl} mix={channel.kind === 'mix'} genreIcon={genre?.icon} />}
-                        {nowNext && <span className="live-pill">LIVE</span>}
-                      </div>
-                      <div className="browse-card__body">
-                        <div className="browse-card__channel">
-                          <span className="channel-number">{channel.number}</span>
-                          <strong>{channel.title}</strong>
-                        </div>
-                        <p>{nowNext?.now.title ?? (nowResult.loading ? 'Loading schedule…' : 'No current schedule')}</p>
-                        {nowNext && <ProgressBar value={progress(nowNext, serverTime.now)} label={`${channel.title} program progress`} />}
-                        <small>{nowNext ? `Up next: ${nowNext.next.title}` : channel.primaryGenre}</small>
-                      </div>
-                    </Link>
-                    {channel.kind !== 'mix' && channel.youtubeUrl && <a className="browse-card__youtube" href={channel.youtubeUrl} target="_blank" rel="noopener noreferrer">
-                      <img className="youtube-icon" src="/youtube-icon-16-white.svg" alt="" aria-hidden="true" />
-                      <span>Open channel on YouTube ↗</span>
-                    </a>}
-                  </Card>
-                );
-              })}
+              {channels.map((channel) => (
+                <BrowseChannelCard key={channel.id} channel={channel}
+                  genre={lineup.genres.find((genre) => genre.slug === channel.primaryGenre)}
+                  nowNext={nowByNumber.get(channel.number)} nowMs={serverTime.now} loading={nowResult.loading}
+                  search={location.search} />
+              ))}
             </div>
           </section>
         );

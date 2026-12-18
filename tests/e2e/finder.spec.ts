@@ -17,12 +17,17 @@ async function checkPlayerSeparation(page: Page) {
   const offenders = await page.evaluate(() => {
     const player = document.querySelector<HTMLElement>('[data-testid="player-stage"]')!;
     const bounds = player.getBoundingClientRect();
+    // A phone scrolls inside the shell, so the sticky navigation never paints over visible player pixels.
+    const pane = player.closest('.cw-shell-content');
+    const clip = pane && getComputedStyle(pane).overflowY !== 'visible' ? pane.getBoundingClientRect() : bounds;
+    const visibleTop = Math.max(bounds.top, clip.top);
+    const visibleBottom = Math.min(bounds.bottom, clip.bottom);
     return Array.from(document.body.querySelectorAll<HTMLElement>('*')).filter((element) => {
       if (element === player || player.contains(element) || element.contains(player)) return false;
       const style = getComputedStyle(element);
       if (style.visibility === 'hidden' || style.display === 'none' || (style.pointerEvents === 'none' && style.backgroundColor === 'rgba(0, 0, 0, 0)')) return false;
       const box = element.getBoundingClientRect();
-      const intersects = box.width > 0 && box.height > 0 && box.left < bounds.right - 1 && box.right > bounds.left + 1 && box.top < bounds.bottom - 1 && box.bottom > bounds.top + 1;
+      const intersects = box.width > 0 && box.height > 0 && box.left < bounds.right - 1 && box.right > bounds.left + 1 && box.top < visibleBottom - 1 && box.bottom > visibleTop + 1;
       const paints = style.backgroundColor !== 'rgba(0, 0, 0, 0)' || style.backgroundImage !== 'none' || Array.from(element.childNodes).some((node) => node.nodeType === 3 && node.textContent?.trim());
       return intersects && Boolean(paints);
     }).map((element) => `${element.tagName.toLowerCase()}.${element.className}`);

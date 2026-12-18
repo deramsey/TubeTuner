@@ -1,6 +1,9 @@
-type WatchIconName = 'up' | 'down' | 'star' | 'guide' | 'sound' | 'muted' | 'fullscreen';
+type WatchIconName = 'up' | 'down' | 'star' | 'guide' | 'sound' | 'muted' | 'fullscreen' | 'watch' | 'browse' | 'search';
 
 const paths: Record<WatchIconName, string> = {
+  watch: 'M3 5h18v12H3z M8 21h8 M12 17v4',
+  browse: 'M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z',
+  search: 'M15 15l5 5 M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0z',
   up: 'M6 15l6-6 6 6',
   down: 'M6 9l6 6 6-6',
   star: 'M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9z',
