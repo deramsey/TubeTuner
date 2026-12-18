@@ -29,7 +29,7 @@ const genreSlug = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Use lowercase 
   .refine((value) => value !== 'all' && value !== 'favorites', 'The slugs all and favorites are reserved');
 const genreFields = {
   name: z.string().trim().min(1, 'Enter a genre name').max(100, 'The genre name must be no more than 100 characters'),
-  ...presentationFields,
+  ...presentationFields('genre'),
   numberBlock: z.number({ error: 'Enter a positive multiple of 100 for the channel block' })
     .refine((value) => Number.isSafeInteger(value) && value >= 100 && value <= Number.MAX_SAFE_INTEGER - 99 && value % 100 === 0,
       'Enter a positive multiple of 100 for the channel block'),

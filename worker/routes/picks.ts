@@ -11,7 +11,7 @@ import { presentationFields } from './presentation';
 const channel = z.strictObject({
   name: z.string().trim().min(1, 'Enter a channel name').max(100, 'Use at most 100 characters for the channel name'),
   number: z.number().int().min(PICKS_FIRST).max(PICKS_LAST).optional(),
-  ...presentationFields,
+  ...presentationFields('channel'),
   enabled: z.boolean().optional(),
   starts_on: z.iso.date().nullable().optional(),
   ends_on: z.iso.date().nullable().optional(),

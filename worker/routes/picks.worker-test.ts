@@ -8,7 +8,7 @@ import type { Lineup, NowNext, PicksAdminChannel, ReplacePicksVideosResponse, Sc
 import type { Bindings } from '../env';
 import worker from '../index';
 import { DAY_MS } from '../schedule/engine';
-import type { RawVideoItem } from '../youtube';
+import { D1QuotaLedger, type RawVideoItem } from '../youtube';
 
 const bindings = env as typeof env & Bindings & { TEST_MIGRATIONS: D1Migration[] };
 const jobEnv = { ...bindings, YOUTUBE_API_KEY: 'synthetic-picks-key' };
@@ -40,14 +40,14 @@ function youtube(items: RawVideoItem[]) {
   });
 }
 
-async function send(path: string, method = 'GET', data?: unknown, cookie?: string, apiKey = jobEnv.YOUTUBE_API_KEY) {
+async function send(path: string, method = 'GET', data?: unknown, cookie?: string, overrides: Partial<Bindings> = {}) {
   const ctx = createExecutionContext();
   const headers = new Headers({ Origin: origin });
   if (cookie) headers.set('Cookie', cookie);
   if (data !== undefined) headers.set('Content-Type', 'application/json');
   const response = await worker.fetch(new Request(origin + '/api' + path, {
     method, headers, body: data === undefined ? undefined : JSON.stringify(data),
-  }), { ...jobEnv, YOUTUBE_API_KEY: apiKey }, ctx);
+  }), { ...jobEnv, ...overrides }, ctx);
   await waitOnExecutionContext(ctx);
   return response;
 }
@@ -56,7 +56,8 @@ async function admin() {
   const response = await send('/admin/login', 'POST', { token: bindings.ADMIN_TOKEN });
   expect(response.status).toBe(204);
   const cookie = response.headers.get('set-cookie')!.split(';')[0];
-  return (path: string, method = 'GET', data?: unknown, key?: string) => send('/admin' + path, method, data, cookie, key);
+  return (path: string, method = 'GET', data?: unknown, overrides?: Partial<Bindings>) =>
+    send('/admin' + path, method, data, cookie, overrides);
 }
 
 test('publishes ordered Picks on all schedule routes, with long slots and inclusive UTC dates', async () => {
@@ -137,11 +138,29 @@ test('reports per-input validation failures and preserves the loop after rejecte
   expect(report.channel.videos.map(({ videoId }) => videoId)).toEqual([ids[0]]);
   const retry = await (await request(path, 'PUT', { videos: [ids[6]] })).json<ReplacePicksVideosResponse>();
   expect(retry).toMatchObject({ applied: false, channel: { loop_epoch: report.channel.loop_epoch, videos: report.channel.videos } });
-  expect((await request(path, 'PUT', { videos: [ids[0]] }, '')).status).toBe(503);
+  expect((await request(path, 'PUT', { videos: [ids[0]] }, { YOUTUBE_API_KEY: '' })).status).toBe(503);
   expect((await request(path, 'PUT', { videos: Array(101).fill(ids[0]) })).status).toBe(422);
   const empty = await (await request(path, 'PUT', { videos: [] })).json<ReplacePicksVideosResponse>();
   expect(empty).toMatchObject({ applied: true, channel: { active: false, videos: [] }, results: [] });
   expect((await request('/picks/' + item.id, 'DELETE')).status).toBe(204);
+});
+
+test('charges the shared quota per batch and preserves the loop if the daily stop is reached', async () => {
+  const limit = String(await new D1QuotaLedger(bindings.DB).getUsed() + 2);
+  const many = Array.from({ length: 51 }, (_, index) => 'batch' + String(index).padStart(6, '0'));
+  const upstream = youtube(many.map((id) => fixture(id)));
+  const request = await admin();
+  const item = await (await request('/picks', 'POST', settings)).json<PicksAdminChannel>();
+  const path = '/picks/' + item.id;
+  const save = await request(path + '/videos', 'PUT', { videos: many }, { DAILY_QUOTA_STOP: limit });
+  expect(save.status, await save.clone().text()).toBe(200);
+  const report = await save.json<ReplacePicksVideosResponse>();
+  expect(report.channel.videos).toHaveLength(51);
+  const blocked = await request(path + '/videos', 'PUT', { videos: [many[0]] }, { DAILY_QUOTA_STOP: limit });
+  expect(blocked.status).toBe(429);
+  expect(upstream).toHaveBeenCalledTimes(2);
+  expect(await (await request(path)).json<PicksAdminChannel>()).toEqual(report.channel);
+  expect((await request(path, 'DELETE')).status).toBe(204);
 });
 
 test('refresh cron updates source metadata, removes unavailable videos, and hides an empty channel', async () => {
