@@ -56,6 +56,11 @@ export default function Watch() {
   const [playerError, setPlayerError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [fixtureMuted, setFixtureMuted] = useState(() => readLocal('settings', { startMuted: false }).startMuted);
+  const [fixtureVolume, setFixtureVolume] = useState(() => {
+    const saved = readLocal<{ volume?: number }>('settings', {}).volume;
+    return typeof saved === 'number' && Number.isFinite(saved) ? Math.min(100, Math.max(0, Math.round(saved))) : 100;
+  });
+  const fixtureLastVolume = useRef(fixtureVolume > 0 ? fixtureVolume : 100);
   const lineupResult = useApiResource<Lineup>('/api/lineup', !fixtureMode);
   const lineup = fixtureMode ? fixtureLineup : lineupResult.data;
   const channelList = [...(lineup?.channels ?? [])].sort((a, b) => a.number - b.number);
@@ -101,8 +106,9 @@ export default function Watch() {
       : null;
   const activeChannel = channel ?? null;
   const currentMuted = fixtureMode
-    ? fixtureMuted
+    ? fixtureMuted || fixtureVolume === 0
     : (playback?.muted ?? readLocal('settings', { startMuted: false }).startMuted);
+  const currentVolume = fixtureMode ? fixtureVolume : (playback?.volume ?? fixtureVolume);
   const previousNumber = lastChannel(recents, selectedNumber, channelNumbers);
   const guideSelection = guidePreview?.key === location.key ? guidePreview.selection : null;
   const previewChannel = guideSelection ? guideSelection.channel : activeChannel;
@@ -114,6 +120,19 @@ export default function Watch() {
     ? serverTime.now < previewSlot.start ? `Starts in ${Math.ceil((previewSlot.start - serverTime.now) / 60_000)} min`
       : serverTime.now < previewSlot.end ? `${Math.ceil((previewSlot.end - serverTime.now) / 60_000)} min left` : 'Ended'
     : '';
+
+  const changeVolume = (volume: number) => {
+    const next = Math.min(100, Math.max(0, Math.round(volume)));
+    if (!fixtureMode) {
+      engineRef.current?.setVolume(next);
+      return;
+    }
+    if (next > 0) fixtureLastVolume.current = next;
+    setFixtureVolume(next);
+    setFixtureMuted(next === 0);
+    const settings = readLocal('settings', { startMuted: false });
+    writeLocal('settings', { ...settings, volume: next });
+  };
 
   const currentSelection = () => {
     const match = window.location.pathname.match(/^\/c\/(\d+)\/?$/);
@@ -335,7 +354,7 @@ export default function Watch() {
       if (active instanceof HTMLElement) {
         const container = active.closest('.watch-controls');
         if (container && !active.getClientRects().length) {
-          Array.from(container.querySelectorAll<HTMLElement>('button:not(:disabled), select:not(:disabled)'))
+          Array.from(container.querySelectorAll<HTMLElement>('button:not(:disabled), select:not(:disabled), input[type="range"]:not(:disabled)'))
             .find((control) => control.getClientRects().length > 0)?.focus();
         }
       }
@@ -353,7 +372,7 @@ export default function Watch() {
       const moveControlFocus = (target: HTMLElement, key: string) => {
         const container = target.closest('.watch-controls');
         if (!container) return;
-        const controls = Array.from(container.querySelectorAll<HTMLElement>('button:not(:disabled), select:not(:disabled)'))
+        const controls = Array.from(container.querySelectorAll<HTMLElement>('button:not(:disabled), select:not(:disabled), input[type="range"]:not(:disabled)'))
           .filter((control) => control.getClientRects().length > 0);
         const index = controls.indexOf(target);
         const step = key === 'ArrowUp' || key === 'ArrowLeft' ? -1 : 1;
@@ -372,6 +391,12 @@ export default function Watch() {
       if (event.key === 'Escape' && finderOpen) { closeFinder(); return; }
       if (event.target instanceof HTMLElement && event.target.closest('.channel-finder')) return;
       if (event.key === '/') { event.preventDefault(); setFinderOpen(true); return; }
+      if (event.key === '[' || event.key === ']') {
+        event.preventDefault();
+        changeVolume(currentVolume + (event.key === ']' ? 5 : -5));
+        wakeBar();
+        return;
+      }
       wakeBar();
       if (event.target instanceof HTMLElement && event.target.closest('.watch-controls') && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) {
         moveControlFocus(event.target, event.key);
@@ -564,10 +589,12 @@ export default function Watch() {
                 label={currentMuted ? 'Unmute' : 'Mute'}
                 onClick={() => {
                   if (fixtureMode) {
-                    const next = !fixtureMuted;
+                    const next = !currentMuted;
                     setFixtureMuted(next);
                     const settings = readLocal('settings', { startMuted: false });
-                    writeLocal('settings', { ...settings, startMuted: next });
+                    const restoredVolume = !next && fixtureVolume === 0 ? fixtureLastVolume.current : fixtureVolume;
+                    setFixtureVolume(restoredVolume);
+                    writeLocal('settings', { ...settings, startMuted: next, volume: restoredVolume });
                     return;
                   }
                   engineRef.current?.setMuted(!currentMuted);
@@ -575,6 +602,12 @@ export default function Watch() {
               >
                 <WatchIcon name={currentMuted ? 'muted' : 'sound'} />
               </IconButton>
+              <label className="volume-control">
+                <span>Volume</span>
+                <input type="range" min="0" max="100" step="5" value={currentVolume} aria-label="Volume"
+                  aria-valuetext={`${currentVolume}%${currentMuted ? ', muted' : ''}`}
+                  onChange={(event) => changeVolume(Number(event.target.value))} />
+              </label>
               <IconButton label="Toggle fullscreen" onClick={toggleFullscreen}><WatchIcon name="fullscreen" /></IconButton>
               </div>
               <button className="cw-button cw-button--secondary cw-button--md" ref={finderButtonRef} aria-expanded={finderOpen} onClick={() => finderOpen ? closeFinder() : setFinderOpen(true)}>Find</button>
@@ -595,7 +628,7 @@ export default function Watch() {
             {finderOpen && <ChannelFinder channels={channelList} genres={lineup.genres} nowPlaying={new Map(activeChannel && activeSlot && (fixtureMode || playback?.channelNumber === selectedNumber) ? [[activeChannel.number, activeSlot.title]] : [])} onClose={closeFinder} onTune={(number) => { tune(number); closeFinder(); }} />}
             {helpOpen && <div className="watch-help" id="watch-shortcuts" role="region" aria-label="Keyboard shortcuts">
               <strong>Keyboard shortcuts</strong>
-              <p>↑/↓ Channel · Digits Tune · / Find · G Guide · F Favorite · S Surprise me · B / Backspace Last channel · Z Sleep timer · L Live · R Start over · T Fullscreen · ? Help</p>
+              <p>↑/↓ Channel · [ / ] Volume · Digits Tune · / Find · G Guide · F Favorite · S Surprise me · B / Backspace Last channel · Z Sleep timer · L Live · R Start over · T Fullscreen · ? Help</p>
             </div>}
           </div>
           )}
