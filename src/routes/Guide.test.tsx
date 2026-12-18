@@ -29,6 +29,7 @@ describe('Guide lineup states', () => {
     state.lineup = lineup;
     vi.stubGlobal('window', {
       location: { search: '' },
+      innerHeight: 900,
       matchMedia: () => ({ matches: false }),
       localStorage: { getItem: () => null },
     });
@@ -49,7 +50,7 @@ describe('Guide lineup states', () => {
       version: 'test',
     });
     expect(markup).toContain('role="grid" aria-label="Channel guide" tabindex="0"');
-    expect(markup).toContain('role="rowgroup" aria-label="Channel guide rows" tabindex="0"');
+    expect(markup).toContain('role="rowgroup" aria-label="Channel guide rows"');
     expect(markup).toContain('data-row="0" data-col="0" tabindex="0"');
   });
 });

@@ -4,11 +4,14 @@ import type { Channel, GuideResponse, Lineup, Slot } from '../../shared/contract
 import { Button, ChannelBadge, Chip, Sheet } from '../components';
 import { ChannelFinder } from '../components/ChannelFinder';
 import { useServerNow } from '../hooks/useServerNow';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useApiResource } from '../lib/api';
 import { fixtureGuideChannels, fixtureGuideRows, fixtureLineup, isFixtureMode } from '../lib/fixtures';
 import { readLocal } from '../lib/storage';
 
 const ROW_HEIGHT = 72;
+const PHONE_ROW_HEIGHT = 124;
+const TV_ROW_HEIGHT = 144;
 const COLUMN_COUNT = 8; // Channel heading plus seven 30-minute periods.
 const PERIOD_MS = 30 * 60 * 1000;
 const WINDOW_START_MS = 30 * 60 * 1000;
@@ -17,16 +20,20 @@ const PERIOD_WIDTH_DESKTOP = 220;
 const PERIOD_WIDTH_MOBILE = 180;
 
 export default function Guide() {
+  useDocumentTitle('Guide');
   const navigate = useNavigate();
   const location = useLocation();
   const fixtureMode = isFixtureMode();
   const gridRef = useRef<HTMLDivElement>(null);
   const finderButtonRef = useRef<HTMLButtonElement>(null);
-  const scrollRef = useRef<HTMLDivElement>(null);
+  const initializedGrid = useRef(false);
   const [scrollTop, setScrollTop] = useState(0);
+  const [viewportHeight, setViewportHeight] = useState(() => window.innerHeight);
   const [periodWidth, setPeriodWidth] = useState(() => (
     window.matchMedia('(max-width: 767px)').matches ? PERIOD_WIDTH_MOBILE : PERIOD_WIDTH_DESKTOP
   ));
+  const tvMode = new URLSearchParams(location.search).get('tv') === '1';
+  const rowHeight = tvMode ? TV_ROW_HEIGHT : periodWidth === PERIOD_WIDTH_MOBILE ? PHONE_ROW_HEIGHT : ROW_HEIGHT;
   const [genre, setGenre] = useState('all');
   const [finderOpen, setFinderOpen] = useState(false);
   const [selectedSlot, setSelectedSlot] = useState<{ slot: Slot; channel: Channel } | null>(null);
@@ -50,8 +57,13 @@ export default function Guide() {
   useEffect(() => {
     const media = window.matchMedia('(max-width: 767px)');
     const updatePeriodWidth = () => setPeriodWidth(media.matches ? PERIOD_WIDTH_MOBILE : PERIOD_WIDTH_DESKTOP);
+    const updateHeight = () => setViewportHeight(window.innerHeight);
     media.addEventListener('change', updatePeriodWidth);
-    return () => media.removeEventListener('change', updatePeriodWidth);
+    window.addEventListener('resize', updateHeight);
+    return () => {
+      media.removeEventListener('change', updatePeriodWidth);
+      window.removeEventListener('resize', updateHeight);
+    };
   }, []);
 
   const channels = useMemo(() => {
@@ -67,8 +79,8 @@ export default function Guide() {
       : (guideResult.data?.rows ?? []);
     return new Map(rows.map((row) => [row.channelNumber, row.slots]));
   }, [channels, fixtureMode, from, guideResult.data, to]);
-  const startIndex = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - 4);
-  const visibleCount = Math.ceil(560 / ROW_HEIGHT) + 8;
+  const startIndex = Math.max(0, Math.floor(scrollTop / rowHeight) - 4);
+  const visibleCount = Math.ceil(viewportHeight / rowHeight) + 8;
   const visibleChannels = channels.slice(startIndex, startIndex + visibleCount);
   const ticks = Array.from({ length: 7 }, (_, index) => index);
   const currentTime = serverTime.synced ? serverTime.now : 0;
@@ -100,11 +112,11 @@ export default function Guide() {
     if (!channels.length) return;
     const nextRow = Math.min(Math.max(row, 0), channels.length - 1);
     const nextCol = Math.min(Math.max(col, 0), COLUMN_COUNT - 1);
-    const view = scrollRef.current;
+    const view = gridRef.current;
     if (view) {
-      if (nextRow * ROW_HEIGHT < view.scrollTop) view.scrollTop = nextRow * ROW_HEIGHT;
-      else if ((nextRow + 1) * ROW_HEIGHT > view.scrollTop + view.clientHeight) {
-        view.scrollTop = (nextRow + 1) * ROW_HEIGHT - view.clientHeight;
+      if (nextRow * rowHeight < view.scrollTop) view.scrollTop = nextRow * rowHeight;
+      else if ((nextRow + 1) * rowHeight + 48 > view.scrollTop + view.clientHeight) {
+        view.scrollTop = (nextRow + 1) * rowHeight + 48 - view.clientHeight;
       }
       setScrollTop(view.scrollTop);
     }
@@ -115,7 +127,7 @@ export default function Guide() {
   useEffect(() => {
     if (!pendingFocus.current) return;
     pendingFocus.current = false;
-    const cell = scrollRef.current?.querySelector<HTMLElement>(`[data-row="${focusCell.row}"][data-col="${focusCell.col}"]`);
+    const cell = gridRef.current?.querySelector<HTMLElement>(`[data-row="${focusCell.row}"][data-col="${focusCell.col}"]`);
     const grid = gridRef.current;
     if (!cell || !grid) return;
     cell.focus({ preventScroll: true });
@@ -132,7 +144,7 @@ export default function Guide() {
   const onGridKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (!(event.target instanceof Element) || !event.target.closest('[data-row][data-col]')) return;
     const { row, col } = focusCell;
-    const page = Math.max(1, Math.floor((scrollRef.current?.clientHeight ?? 560) / ROW_HEIGHT) - 1);
+    const page = Math.max(1, Math.floor(((gridRef.current?.clientHeight ?? 560) - 48) / rowHeight) - 1);
     const moves: Record<string, [number, number]> = {
       ArrowUp: [row - 1, col],
       ArrowDown: [row + 1, col],
@@ -164,8 +176,7 @@ export default function Guide() {
         <div><span className="guide-header__kicker">EPG</span><h1>Guide</h1></div>
         <div className="guide-header__actions"><button className="cw-button cw-button--secondary cw-button--md" ref={finderButtonRef} aria-expanded={finderOpen} onClick={() => finderOpen ? closeFinder() : setFinderOpen(true)}>Find</button>
         <button className="guide-now" onClick={() => {
-          scrollRef.current?.scrollTo({ top: 0 });
-          gridRef.current?.scrollTo({ left: periodWidth });
+          gridRef.current?.scrollTo({ top: 0, left: periodWidth });
         }}>Now</button></div>
       </header>
       {finderOpen && lineup && <ChannelFinder channels={lineup.channels} genres={lineup.genres} nowPlaying={new Map(lineup.channels.flatMap((channel) => {
@@ -196,8 +207,15 @@ export default function Guide() {
         </div>
       )}
       {channels.length > 0 && <div className="guide-grid-shell">
-        <div ref={gridRef} className="guide-grid" role="grid" aria-label="Channel guide" tabIndex={0} aria-rowcount={channels.length + 1} aria-colcount={COLUMN_COUNT} onKeyDown={onGridKeyDown} onScroll={(event) => {
+        <div ref={(element) => {
+          gridRef.current = element;
+          if (element && !initializedGrid.current && window.matchMedia('(max-width: 767px)').matches) {
+            element.scrollLeft = PERIOD_WIDTH_MOBILE;
+            initializedGrid.current = true;
+          }
+        }} className="guide-grid" role="grid" aria-label="Channel guide" tabIndex={0} aria-rowcount={channels.length + 1} aria-colcount={COLUMN_COUNT} onKeyDown={onGridKeyDown} onScroll={(event) => {
           event.currentTarget.style.setProperty('--guide-scroll-left', `${event.currentTarget.scrollLeft}px`);
+          setScrollTop(event.currentTarget.scrollTop);
         }}>
           <div className="guide-time-header" role="row" aria-rowindex={1}>
             <div className="guide-channel-column" role="columnheader">Channel</div>
@@ -207,8 +225,8 @@ export default function Guide() {
               </div>
             ))}
           </div>
-          <div className="guide-viewport" ref={scrollRef} role="rowgroup" aria-label="Channel guide rows" tabIndex={0} onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}>
-            <div role="presentation" style={{ height: channels.length * ROW_HEIGHT, position: 'relative' }}>
+          <div className="guide-viewport" role="rowgroup" aria-label="Channel guide rows">
+            <div role="presentation" style={{ height: channels.length * rowHeight, position: 'relative' }}>
               {currentTime > 0 && (
                 <span
                   className="guide-now-line"
@@ -223,11 +241,14 @@ export default function Guide() {
                 const rowIndex = startIndex + visibleIndex;
                 const channelGenre = lineup?.genres.find((item) => item.slug === channel.primaryGenre) ?? fixtureLineup.genres[0]!;
                 return (
-                  <div className="guide-row" role="row" aria-rowindex={rowIndex + 2} key={channel.id} style={{ transform: `translateY(${rowIndex * ROW_HEIGHT}px)` }}>
-                    <button className="guide-channel-cell" style={channel.kind === 'mix' ? { boxShadow: `inset 3px 0 ${channelGenre.color}` } : undefined} role="rowheader" aria-label={`${channel.title}, channel ${channel.number}`} aria-colindex={1} data-row={rowIndex} data-col={0} tabIndex={focusCell.row === rowIndex && focusCell.col === 0 ? 0 : -1} onFocus={() => setFocusCell({ row: rowIndex, col: 0 })} onClick={() => navigate(`/c/${channel.number}${location.search}`)}>
-                      <ChannelBadge number={channel.number} title={channel.title} accent={channelGenre.color} avatarUrl={channel.avatarUrl} mix={channel.kind === 'mix'} genreIcon={channelGenre.icon} />
-                      <span><strong>{channel.title}</strong><small>{channel.kind === 'mix' && <b className="mix-pill">MIX</b>} {channelGenre.name}</small></span>
-                    </button>
+                  <div className="guide-row" role="row" aria-rowindex={rowIndex + 2} key={channel.id} style={{ transform: `translateY(${rowIndex * rowHeight}px)` }}>
+                    <div className="guide-channel-cell" style={channel.kind === 'mix' ? { boxShadow: `inset 3px 0 ${channelGenre.color}` } : undefined} role="rowheader" aria-label={`${channel.title}, channel ${channel.number}`} aria-colindex={1}>
+                      <div className="guide-channel-content" aria-hidden="true">
+                        <ChannelBadge number={channel.number} title={channel.title} accent={channelGenre.color} avatarUrl={channel.avatarUrl} mix={channel.kind === 'mix'} genreIcon={channelGenre.icon} />
+                        <span className="guide-channel-name"><strong>{channel.title}</strong><small>{channel.kind === 'mix' && <b className="mix-pill">MIX</b>} {channelGenre.name}</small></span>
+                      </div>
+                      <button className="guide-channel-button" aria-label={`${channel.title}, channel ${channel.number}`} data-row={rowIndex} data-col={0} tabIndex={focusCell.row === rowIndex && focusCell.col === 0 ? 0 : -1} onFocus={() => setFocusCell({ row: rowIndex, col: 0 })} onClick={() => navigate(`/c/${channel.number}${location.search}`)} />
+                    </div>
                     {ticks.map((tick) => {
                       const col = tick + 1;
                       const slot = slotForPeriod(channel.number, tick);
@@ -249,8 +270,10 @@ export default function Guide() {
                             else setSelectedSlot({ slot, channel });
                           }}
                         >
+                          <span className="guide-slot__channel">{channel.title}{channel.kind === 'mix' && ' · MIX'}</span>
                           <strong>{slot?.title ?? 'No program'}</strong>
-                          <small>{channel.kind === 'mix' && slot?.creator && `From ${slot.creator.title} · `}{isNow ? 'Live' : slot ? new Date(slot.start).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '—'}</small>
+                          {channel.kind === 'mix' && slot?.creator && <small>From {slot.creator.title}</small>}
+                          <small>{isNow ? 'Live' : slot ? new Date(slot.start).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '—'}</small>
                         </button>
                       );
                     })}

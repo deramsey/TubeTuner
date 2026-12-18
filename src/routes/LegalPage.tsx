@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
 
 type LegalPageKind = 'about' | 'terms' | 'privacy';
 
@@ -15,6 +16,7 @@ function CopyLink({ href, children }: { href: string; children: ReactNode }) {
 }
 
 export function LegalPage({ page }: { page: LegalPageKind }) {
+  useDocumentTitle({ about: 'About', terms: 'Terms', privacy: 'Privacy' }[page]);
   if (page === 'about') {
     return (
       <article className="legal-page">

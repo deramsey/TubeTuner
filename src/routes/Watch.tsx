@@ -3,6 +3,8 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import type { Lineup, Slot, SlotCreator } from '../../shared/contract';
 import { Button, ChannelBadge, Chip, IconButton, ProgressBar, Toast } from '../components';
 import { ChannelFinder } from '../components/ChannelFinder';
+import { WatchIcon } from '../components/WatchIcon';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { fixtureGenres, fixtureLineup, fixtureSlot, isFixtureMode } from '../lib/fixtures';
 import { useApiResource } from '../lib/api';
 import { readLocal, writeLocal } from '../lib/storage';
@@ -21,7 +23,7 @@ export default function Watch() {
   const engineRef = useRef<CouchWavePlayerEngine | null>(null);
   const swipeStart = useRef<number | null>(null);
   const idleTimer = useRef<number | null>(null);
-  const barHeld = useRef(false);
+  const barFocused = useRef(false);
   const digitTimer = useRef<number | null>(null);
   const sleepEndedRef = useRef(false);
   const [onboarded, setOnboarded] = useState(() => readLocal('onboarded', false));
@@ -64,6 +66,7 @@ export default function Watch() {
   const selectedNumberRef = useRef(selectedNumber);
   const recentsRef = useRef(recents);
   const channel = lineup?.channels.find((item) => item.number === selectedNumber) ?? lineup?.channels[0];
+  useDocumentTitle(onboarded && channel ? channel.title : '');
   const genre = channel
     ? (lineup?.genres.find((item) => item.slug === channel.primaryGenre) ?? fixtureGenres[0]!)
     : null;
@@ -174,7 +177,7 @@ export default function Watch() {
     setBarVisible(true);
     if (idleTimer.current) window.clearTimeout(idleTimer.current);
     idleTimer.current = window.setTimeout(() => {
-      if (barHeld.current) { wakeBar(); return; }
+      if (barFocused.current) { wakeBar(); return; }
       setBarVisible(false);
     }, 4000);
   };
@@ -359,6 +362,7 @@ export default function Watch() {
       if (event.key.toLowerCase() === 't') toggleFullscreen();
     };
     const onMouseMove = (event: MouseEvent) => {
+      if (event.movementX === 0 && event.movementY === 0) return;
       if (event.target instanceof Element && event.target.closest('.player-stage')) return;
       wakeBar();
     };
@@ -373,6 +377,7 @@ export default function Watch() {
   const enterWatch = () => {
     setOnboarded(true);
     writeLocal('onboarded', true);
+    wakeBar();
   };
 
   if (!onboarded) {
@@ -381,7 +386,7 @@ export default function Watch() {
         <div className="tune-splash__glow" aria-hidden="true" />
         <div className="tune-splash__content">
           <span className="tune-splash__eyebrow">CouchWave</span>
-          <h1>Tune In...<br />Sit Back</h1>
+          <h1>Tune In...{' '}<br />Sit Back</h1>
           {!fixtureMode && lineupResult.error && (
             <div className="route-error" role="alert">
               <p>{lineupResult.error.message}</p>
@@ -410,6 +415,7 @@ export default function Watch() {
 
   return (
     <section className={`watch-layout ${guideOpen ? 'has-guide' : ''}`}>
+      <h1 className="sr-only">Now Watching: {activeChannel?.title}</h1>
       <div className={`watch-stage ${barVisible || sleepEnded || helpOpen || moreOpen || finderOpen ? 'bar-visible' : ''}`} ref={stageRef} data-testid="watch-stage">
         <div className="watch-stage__player" data-testid="yt-player">
           <div
@@ -424,10 +430,10 @@ export default function Watch() {
         <div className="now-bar-slot">
           <div
             className="now-bar"
-            onPointerEnter={() => { barHeld.current = true; }}
-            onPointerLeave={() => { barHeld.current = false; }}
-            onFocus={() => { barHeld.current = true; wakeBar(); }}
-            onBlur={() => { barHeld.current = false; }}
+            onFocus={() => { barFocused.current = true; wakeBar(); }}
+            onBlur={(event) => {
+              if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) barFocused.current = false;
+            }}
             onPointerDown={(event) => { swipeStart.current = event.clientY; }}
             onPointerCancel={() => { swipeStart.current = null; }}
             onPointerUp={(event) => {
@@ -458,7 +464,7 @@ export default function Watch() {
                 playback.needsUserPlay ? (
                   <Button variant="primary" onClick={() => engineRef.current?.resume()}>Tap to play</Button>
                 ) : (
-                  <Button variant="primary" onClick={() => engineRef.current?.setMuted(false)}>Tap for sound</Button>
+                  <Button className="tap-for-sound" variant="secondary" onClick={() => engineRef.current?.setMuted(false)}>Tap for sound</Button>
                 )
               )}
               {playerError && <p className="inline-error" role="alert">{playerError}</p>}
@@ -474,13 +480,13 @@ export default function Watch() {
               <Button variant={fixtureStartOver || playback?.mode === 'startover' ? 'secondary' : 'primary'} size="sm" disabled={sleepEnded} onClick={() => { setFixtureStartOver(false); engineRef.current?.goLive(); }}>
                 {fixtureStartOver || playback?.mode === 'startover' ? 'Back to Live' : '● Live'}
               </Button>
-              <IconButton label="Channel up" onClick={() => surf(1)}>▲</IconButton>
-              <IconButton label="Channel down" onClick={() => surf(-1)}>▼</IconButton>
+              <IconButton label="Channel up" onClick={() => surf(1)}><WatchIcon name="up" /></IconButton>
+              <IconButton label="Channel down" onClick={() => surf(-1)}><WatchIcon name="down" /></IconButton>
               <Button className="watch-controls__phone-surprise" onClick={surprise} disabled={channelList.length < 2}>Surprise me</Button>
               <Button className="watch-controls__more" aria-expanded={moreOpen} aria-controls="watch-secondary-actions watch-secondary-settings" onClick={() => setMoreOpen((open) => !open)}>More</Button>
               <div className="watch-controls__secondary" id="watch-secondary-actions">
-              <IconButton label={activeChannel && favorites.includes(activeChannel.number) ? 'Remove favorite' : 'Add favorite'} pressed={Boolean(activeChannel && favorites.includes(activeChannel.number))} onClick={toggleFavorite}>★</IconButton>
-              <IconButton label="Open guide" onClick={toggleGuide}>▦</IconButton>
+              <IconButton label={activeChannel && favorites.includes(activeChannel.number) ? 'Remove favorite' : 'Add favorite'} pressed={Boolean(activeChannel && favorites.includes(activeChannel.number))} onClick={toggleFavorite}><WatchIcon name="star" filled={Boolean(activeChannel && favorites.includes(activeChannel.number))} /></IconButton>
+              <IconButton label="Open guide" onClick={toggleGuide}><WatchIcon name="guide" /></IconButton>
               <IconButton
                 label={currentMuted ? 'Unmute' : 'Mute'}
                 onClick={() => {
@@ -494,9 +500,9 @@ export default function Watch() {
                   engineRef.current?.setMuted(!currentMuted);
                 }}
               >
-                {currentMuted ? '◉' : '♪'}
+                <WatchIcon name={currentMuted ? 'muted' : 'sound'} />
               </IconButton>
-              <IconButton label="Toggle fullscreen" onClick={toggleFullscreen}>⛶</IconButton>
+              <IconButton label="Toggle fullscreen" onClick={toggleFullscreen}><WatchIcon name="fullscreen" /></IconButton>
               </div>
               <button className="cw-button cw-button--secondary cw-button--md" ref={finderButtonRef} aria-expanded={finderOpen} onClick={() => finderOpen ? closeFinder() : setFinderOpen(true)}>Find</button>
               <Button className="watch-controls__desktop-surprise" onClick={surprise} disabled={channelList.length < 2}>Surprise me</Button>
