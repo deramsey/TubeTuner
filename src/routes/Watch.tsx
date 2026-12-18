@@ -52,7 +52,7 @@ export default function Watch() {
   const [sleepEnded, setSleepEnded] = useState(false);
   const [barVisible, setBarVisible] = useState(true);
   const [playback, setPlayback] = useState<(PlaybackState & { creator?: SlotCreator }) | null>(null);
-  const [guideSelection, setGuideSelection] = useState<GuideSelection | null>(null);
+  const [guidePreview, setGuidePreview] = useState<{ key: string; selection: GuideSelection } | null>(null);
   const [playerError, setPlayerError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [fixtureMuted, setFixtureMuted] = useState(() => readLocal('settings', { startMuted: false }).startMuted);
@@ -104,6 +104,7 @@ export default function Watch() {
     ? fixtureMuted
     : (playback?.muted ?? readLocal('settings', { startMuted: false }).startMuted);
   const previousNumber = lastChannel(recents, selectedNumber, channelNumbers);
+  const guideSelection = guidePreview?.key === location.key ? guidePreview.selection : null;
   const previewChannel = guideSelection ? guideSelection.channel : activeChannel;
   const previewSlot = guideSelection ? guideSelection.slot : (fixtureMode || playback?.channelNumber === selectedNumber ? activeSlot : null);
   const previewProgress = previewSlot && previewSlot.end > previewSlot.start
@@ -445,6 +446,16 @@ export default function Watch() {
     );
   }
 
+  if (isFullGuide && !lineup?.channels.length) {
+    return <Outlet context={{
+      selection: guideSelection,
+      select: (selection: GuideSelection) => setGuidePreview({ key: location.key, selection }),
+      tune: tuneFromGuide,
+      serverTime,
+      lineupResult,
+      favorites,
+    }} />;
+  }
   if (!fixtureMode && lineupResult.loading && !lineup) {
     return <div className="route-loading" role="status">Loading live channel lineup…</div>;
   }
@@ -620,9 +631,10 @@ export default function Watch() {
       )}
       {isFullGuide && <Outlet context={{
         selection: guideSelection,
-        select: setGuideSelection,
+        select: (selection: GuideSelection) => setGuidePreview({ key: location.key, selection }),
         tune: tuneFromGuide,
         serverTime,
+        lineupResult,
         playingChannelNumber: onboarded ? (fixtureMode ? selectedNumber : playback?.channelNumber) : undefined,
         playingVideoId: onboarded ? (fixtureMode ? activeSlot?.videoId : playback?.videoId) : undefined,
         favorites,

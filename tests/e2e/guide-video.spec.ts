@@ -4,9 +4,9 @@ import { expect, test } from '@playwright/test';
 test('Watch and Guide share one uninterrupted player', async ({ page }) => {
   const now = Date.now();
   const channel = { id: 'one', number: 101, title: 'Test Channel', avatarUrl: '', primaryGenre: 'science', genres: ['science'], youtubeUrl: '' };
-  const second = { ...channel, id: 'two', number: 102, title: 'Second Channel' };
+  const second = { ...channel, id: 'two', number: 102, title: 'Second Channel', kind: 'picks', primaryGenre: '', genres: [], color: '#AABBCC', icon: 'star' };
   const slot = { videoId: 'video-one', title: 'Current program', thumbnailUrl: '', start: now - 60_000, end: now + 600_000 };
-  const secondSlot = { ...slot, videoId: 'video-two', title: 'Second current' };
+  const secondSlot = { ...slot, videoId: 'video-two', title: 'Second current', creator: { channelId: 'source', title: 'Source Creator' } };
   const secondNext = { ...slot, videoId: 'video-three', title: 'Second next', start: slot.end, end: slot.end + 600_000 };
   let timeRequests = 0;
   await page.addInitScript(() => localStorage.setItem('tt:onboarded', 'true'));
@@ -65,16 +65,26 @@ test('Watch and Guide share one uninterrupted player', async ({ page }) => {
     const card = page.locator('.guide-card').filter({ hasText: 'Second Channel' });
     await expect(card).toContainText('Now: Second current');
     await expect(card).toContainText('Next: Second next');
-    await card.click();
+    await page.locator('.guide-card').first().focus();
+    await page.keyboard.press('ArrowDown');
+    await expect(card).toBeFocused();
     await expect(page.locator('.guide-player-info')).toContainText('Second current');
+    await expect(page.locator('.guide-player-info')).toContainText('From Source Creator');
+    await page.locator('.guide-player-info').getByRole('button', { name: 'Add favorite' }).click();
+    await expect(page.locator('.guide-player-info').getByRole('button', { name: 'Remove favorite' })).toBeVisible();
     expect(await page.evaluate(() => (window as unknown as { __playerCounts: { loads: number } }).__playerCounts.loads)).toBe(1);
     await page.locator('.guide-player-info').getByRole('button', { name: 'Tune In' }).click();
   } else {
+    await expect(page.getByRole('gridcell', { name: /Test Channel Current program/ })).toHaveClass(/is-playing/);
     const cell = page.getByRole('gridcell', { name: /Second Channel Second current/ });
     await cell.click();
     await expect(cell).toHaveAttribute('aria-selected', 'true');
     await expect(cell.locator('xpath=..').locator('xpath=..')).toHaveClass(/is-selected/);
     await expect(page.locator('.guide-player-info')).toContainText('Second current');
+    await expect(page.locator('.guide-player-info')).toContainText('From Source Creator');
+    await expect(page.getByRole('rowheader', { name: 'Second Channel, channel 102' })).toContainText('Picks');
+    await page.locator('.guide-player-info').getByRole('button', { name: 'Add favorite' }).click();
+    await expect(page.locator('.guide-player-info').getByRole('button', { name: 'Remove favorite' })).toBeVisible();
     expect(await page.evaluate(() => (window as unknown as { __playerCounts: { loads: number } }).__playerCounts.loads)).toBe(1);
     await cell.press('Enter');
   }
@@ -92,6 +102,34 @@ test('Watch and Guide share one uninterrupted player', async ({ page }) => {
   expect(state.loads).toBeGreaterThanOrEqual(2);
   expect(state.destroyed).toBe(0);
   expect(state.sameFrame).toBe(true);
+});
+
+test('Guide recovers from a failed time sync and shows an empty lineup', async ({ page }) => {
+    let timeRequests = 0;
+    await page.route('**/api/time', (route) => {
+      timeRequests += 1;
+      return timeRequests === 1
+        ? route.fulfill({ status: 503 })
+        : route.fulfill({ json: { now: Date.now() } });
+    });
+    await page.route('**/api/lineup', (route) => route.fulfill({ json: {
+      version: 'test',
+      channels: [{ id: 'one', number: 101, title: 'Test Channel', avatarUrl: '', primaryGenre: 'science', genres: ['science'], youtubeUrl: '' }],
+      genres: [{ slug: 'science', name: 'Science', color: '#22D3EE', icon: 'atom', numberBlock: 100 }],
+    } }));
+    await page.route('**/api/guide?**', (route) => route.fulfill({ json: { rows: [] } }));
+    await page.goto('/guide');
+    await expect(page.getByRole('alert')).toContainText('Could not sync server time (HTTP 503)');
+    await page.getByRole('button', { name: 'Retry time sync' }).click();
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await expect.poll(() => timeRequests).toBe(2);
+    await expect(page.locator('.guide-card:visible, .guide-row:visible').first()).toBeVisible();
+
+    await page.unroute('**/api/lineup');
+    await page.route('**/api/lineup', (route) => route.fulfill({ json: { version: 'test', channels: [], genres: [] } }));
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'Guide', exact: true })).toBeVisible();
+    await expect(page.getByText('Channels are still warming up')).toBeVisible();
 });
 
 test('phone Guide switches between Now / Next cards and the timeline', async ({ page }, testInfo) => {

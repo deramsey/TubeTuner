@@ -47,7 +47,8 @@ export default function Guide() {
   const favorites = guideContext?.favorites ?? localFavorites;
   const localServerTime = useServerNow(fixtureMode, !guideContext);
   const serverTime = guideContext?.serverTime ?? localServerTime;
-  const lineupResult = useApiResource<Lineup>('/api/lineup', !fixtureMode);
+  const localLineupResult = useApiResource<Lineup>('/api/lineup', !fixtureMode && !guideContext);
+  const lineupResult = guideContext?.lineupResult ?? localLineupResult;
   const lineup = fixtureMode ? fixtureLineup : lineupResult.data;
   const windowStart = Math.floor(serverTime.now / (5 * 60 * 1000)) * (5 * 60 * 1000);
   const from = windowStart - WINDOW_START_MS;
@@ -262,7 +263,7 @@ export default function Guide() {
                 const index = buttons.indexOf(event.currentTarget);
                 buttons[Math.min(Math.max(index + (event.key === 'ArrowDown' ? 1 : -1), 0), buttons.length - 1)]?.focus();
               }}>
-              <ChannelBadge number={channel.number} title={channel.title} accent={channelGenre.color} avatarUrl={channel.avatarUrl} mix={channel.kind === 'mix'} genreIcon={channelGenre.icon} />
+              <ChannelBadge number={channel.number} title={channel.title} accent={channel.color ?? channelGenre.color} avatarUrl={channel.avatarUrl} mix={channel.kind === 'mix' || channel.kind === 'picks'} genreIcon={channel.icon ?? channelGenre.icon} />
               <span className="guide-card__content">
                 <strong>{channel.title}</strong>{' '}
                 <span>Now: {current?.title ?? 'No program'}</span>{' '}
@@ -312,8 +313,8 @@ export default function Guide() {
                   <div className={`guide-row ${rowSelected ? 'is-selected' : ''}`} role="row" aria-rowindex={rowIndex + 2} key={channel.id} style={{ transform: `translateY(${rowIndex * rowHeight}px)` }}>
                     <div className="guide-channel-cell" style={channel.kind === 'mix' ? { boxShadow: `inset 3px 0 ${channelGenre.color}` } : undefined} role="rowheader" aria-label={`${channel.title}, channel ${channel.number}`} aria-colindex={1}>
                       <div className="guide-channel-content" aria-hidden="true">
-                        <ChannelBadge number={channel.number} title={channel.title} accent={channelGenre.color} avatarUrl={channel.avatarUrl} mix={channel.kind === 'mix'} genreIcon={channelGenre.icon} />
-                        <span className="guide-channel-name"><strong>{channel.title}</strong><small>{channel.kind === 'mix' && <b className="mix-pill">MIX</b>} {channelGenre.name}</small></span>
+                        <ChannelBadge number={channel.number} title={channel.title} accent={channel.color ?? channelGenre.color} avatarUrl={channel.avatarUrl} mix={channel.kind === 'mix' || channel.kind === 'picks'} genreIcon={channel.icon ?? channelGenre.icon} />
+                        <span className="guide-channel-name"><strong>{channel.title}</strong><small>{channel.kind === 'mix' && <b className="mix-pill">MIX</b>} {channel.kind === 'picks' ? 'Picks' : channelGenre.name}</small></span>
                       </div>
                       <button className="guide-channel-button" aria-label={`${channel.title}, channel ${channel.number}`} data-row={rowIndex} data-col={0} tabIndex={focusCell.row === rowIndex && focusCell.col === 0 ? 0 : -1} onFocus={() => {
                         setFocusCell({ row: rowIndex, col: 0 });
