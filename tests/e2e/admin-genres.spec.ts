@@ -25,6 +25,7 @@ test('categories can be created, edited and used for channels', async ({ page })
   await page.route('**/api/admin/channels', (route) => route.fulfill({ json: channels }));
   await page.route('**/api/admin/channels/resolve', (route) => route.fulfill({ json: { id: 'new', title: 'New Creator', handle: '@new', avatarUrl: '', uploadsPlaylistId: 'uploads', madeForKids: false } }));
   await page.route('**/api/admin/ingest', (route) => route.fulfill({ json: { log: [], quota: { day: 'today', used: 0, limit: 10000 }, flaggedVideos: [] } }));
+  await page.route('**/api/admin/picks', (route) => route.fulfill({ json: [] }));
   await page.goto('/admin');
   await expect(page.getByRole('heading', { name: 'Categories' })).toBeVisible();
   const science = page.locator('.admin-genre-item').filter({ has: page.getByRole('heading', { name: 'Science', exact: true }) });
@@ -38,7 +39,7 @@ test('categories can be created, edited and used for channels', async ({ page })
   await expect(page.getByText('Category updated.')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Science Updated' })).toBeVisible();
 
-  const add = page.locator('.admin-genre-add');
+  const add = page.getByRole('region', { name: 'Categories' }).locator('.admin-genre-add');
   await expect(add.getByLabel('Number block')).toHaveValue('300');
   await add.getByLabel('Name', { exact: true }).fill('All');
   await expect(add.getByLabel('Slug')).toHaveValue('all');

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import type { AdminChannel } from '../../shared/contract';
 import { Button, Card, ChannelBadge, Chip, ProgressBar } from '../components';
 import { AdminGenres, type AdminGenre } from '../components/AdminGenres';
+import { AdminPicks } from '../components/AdminPicks';
 import { IngestWarning } from '../components/IngestWarning';
 import { ApiRequestError, apiJson, apiRequest, jsonBody } from '../lib/api';
 
@@ -258,9 +259,11 @@ export default function Admin() {
 
       <AdminGenres genres={genres} channels={channels} onChange={setGenres} />
 
+      <AdminPicks />
+
       <section className="admin-section" aria-labelledby="channels-heading">
         <div className="section-heading"><div><span className="guide-header__kicker">{channels.length} CHANNELS</span><h2 id="channels-heading">Channel lineup</h2></div></div>
-        <div className="admin-table-wrap">
+        <div className="admin-table-wrap" role="region" aria-label="Channel lineup table" tabIndex={0}>
           <table className="admin-table">
             <thead><tr><th scope="col">Channel</th><th scope="col">Genres</th><th scope="col">Status</th><th scope="col">Eligible</th><th scope="col">Last ingest</th><th scope="col">Enabled</th><th scope="col">Actions</th></tr></thead>
             <tbody>
