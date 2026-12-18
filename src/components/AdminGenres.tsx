@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import type { AdminChannel, Genre } from '../../shared/contract';
 import { apiJson, jsonBody } from '../lib/api';
-import { channelIcons, pickerColor } from '../lib/presentation';
+import { channelIconOptions, pickerColor, pickerIcon } from '../lib/presentation';
 import { Button, Card, ChannelBadge } from './index';
 
 export interface AdminGenre extends Genre {
@@ -67,7 +67,7 @@ function GenreFields({ draft, setDraft, prefix, editing, blockLocked }: {
         </label>
         <label htmlFor={`${prefix}-icon`}>Icon
           <select id={`${prefix}-icon`} value={draft.icon} onChange={(event) => update({ icon: event.target.value })}>
-            {channelIcons.map((icon) => <option key={icon} value={icon}>{icon}</option>)}
+            {channelIconOptions.map((icon) => <option key={icon.id} value={icon.id}>{icon.label}</option>)}
           </select>
         </label>
         <label htmlFor={`${prefix}-block`}>Number block
@@ -131,7 +131,7 @@ export function AdminGenres({ genres, channels, onChange }: { genres: AdminGenre
               <Button onClick={() => {
                 setError(null);
                 setEditing(genre.slug);
-                setEditDraft({ ...genre, icon: channelIcons.includes(genre.icon) ? genre.icon : 'atom', numberBlock: String(genre.numberBlock) });
+                setEditDraft({ ...genre, icon: pickerIcon(genre.icon), numberBlock: String(genre.numberBlock) });
               }} aria-label={`Edit ${genre.name}`}>Edit</Button>
             </div>
             {editing === genre.slug && editDraft && <form className="admin-genre-form" onSubmit={(event) => void submit(event, editDraft, genre)}>

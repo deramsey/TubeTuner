@@ -34,7 +34,7 @@ test('categories can be created, edited and used for channels', async ({ page })
   await science.getByRole('button', { name: 'Edit Science' }).click();
   await expect(science.getByLabel('Number block')).toBeDisabled();
   await science.getByLabel('Name', { exact: true }).fill('Science Updated');
-  await science.getByLabel('Icon').selectOption('laugh');
+  await science.getByLabel('Icon').selectOption('smile');
   await science.getByRole('button', { name: 'Save category' }).click();
   await expect(page.getByText('Category updated.')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Science Updated' })).toBeVisible();
@@ -51,7 +51,7 @@ test('categories can be created, edited and used for channels', async ({ page })
   await add.getByLabel('Name', { exact: true }).fill('Relaxing Music');
   await add.getByLabel('Slug').fill('relaxing-music');
   await add.getByLabel('Color (hex)').fill('#357');
-  await add.getByLabel('Icon').selectOption('utensils');
+  await add.getByLabel('Icon').selectOption('news');
   await add.getByRole('button', { name: 'Add category' }).click();
   await expect(page.getByText('Category created.')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Relaxing Music' })).toBeVisible();

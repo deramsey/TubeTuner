@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { PicksAdminChannel, PicksVideo, PicksVideoReason, PicksVideoResult, ReplacePicksVideosResponse } from '../../shared/contract';
 import { apiJson, apiRequest, jsonBody } from '../lib/api';
-import { channelIcons, pickerColor } from '../lib/presentation';
+import { channelIconOptions, pickerColor } from '../lib/presentation';
 import { Button, Card, ChannelBadge } from './index';
 
 interface PicksDraft {
@@ -83,7 +83,7 @@ function ChannelForm({ initial, channel, onSaved, onCancel }: {
         <label htmlFor={`${prefix}-name`}>Name<input id={`${prefix}-name`} required maxLength={100} value={draft.name} onChange={(event) => update({ name: event.target.value })} /></label>
         <label htmlFor={`${prefix}-number`}>Channel number<input id={`${prefix}-number`} type="number" min={9001} max={9099} placeholder="Auto (9001–9099)" value={draft.number} onChange={(event) => update({ number: event.target.value })} /></label>
         <label htmlFor={`${prefix}-color`}>Color (hex)<span className="admin-genre-color"><input id={`${prefix}-color`} required pattern="#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?" value={draft.color} onChange={(event) => update({ color: event.target.value })} /><input type="color" aria-label="Choose color" value={pickerColor(draft.color)} onChange={(event) => update({ color: event.target.value })} /></span></label>
-        <label htmlFor={`${prefix}-icon`}>Icon<select id={`${prefix}-icon`} value={draft.icon} onChange={(event) => update({ icon: event.target.value })}>{channelIcons.map((icon) => <option key={icon} value={icon}>{icon}</option>)}</select></label>
+        <label htmlFor={`${prefix}-icon`}>Icon<select id={`${prefix}-icon`} value={draft.icon} onChange={(event) => update({ icon: event.target.value })}>{channelIconOptions.map((icon) => <option key={icon.id} value={icon.id}>{icon.label}</option>)}</select></label>
         <label htmlFor={`${prefix}-start`}>Start date (UTC)<input id={`${prefix}-start`} type="date" value={draft.starts_on} onChange={(event) => update({ starts_on: event.target.value })} /></label>
         <label htmlFor={`${prefix}-end`}>End date (UTC)<input id={`${prefix}-end`} type="date" min={draft.starts_on || undefined} value={draft.ends_on} onChange={(event) => update({ ends_on: event.target.value })} /></label>
       </div>
