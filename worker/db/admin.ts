@@ -63,7 +63,13 @@ export async function writeAdmin(db: D1Database, statements: D1PreparedStatement
     await db.batch([...statements, bumpLineup(db)]);
   } catch (error) {
     if (error instanceof Error && /UNIQUE constraint failed/i.test(error.message)) {
-      throw new ApiException(409, 'CONFLICT', 'The channel, channel number, genre, or number block already exists');
+      if (error.message.includes('genres.slug')) {
+        throw new ApiException(409, 'GENRE_SLUG_CONFLICT', 'A genre with this slug already exists');
+      }
+      if (error.message.includes('genres.number_block')) {
+        throw new ApiException(409, 'GENRE_BLOCK_CONFLICT', 'This channel block is already in use');
+      }
+      throw new ApiException(409, 'CONFLICT', 'The channel or channel number already exists');
     }
     throw error;
   }

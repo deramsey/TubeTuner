@@ -29,17 +29,26 @@ export function minMixChannels(env: Pick<Bindings, 'MIX_MIN_CHANNELS'>) {
   return Number.isSafeInteger(configured) && configured > 0 ? configured : 3;
 }
 
-export function mixIsEligible(genre: string, minChannels: string, freshAfter: string) {
+export function mixNumberIsFree(genre: string) {
+  return `NOT EXISTS (SELECT 1 FROM channels WHERE number = ${genre}.number_block)`;
+}
+
+export function mixHasEnoughVideos(genre: string, freshAfter: string) {
   const membership = inGenre('member', `${genre}.slug`);
-  return `NOT EXISTS (SELECT 1 FROM channels WHERE number = ${genre}.number_block)
-    AND (SELECT COUNT(*) FROM channels member
-         WHERE member.enabled = 1 AND member.status = 'live' AND ${membership}) >= ${minChannels}
-    AND (SELECT COUNT(*) FROM (
+  return `(SELECT COUNT(*) FROM (
       SELECT video.id FROM channels member JOIN videos video ON video.channel_id = member.id
       WHERE member.enabled = 1 AND member.status = 'live' AND ${membership}
         AND video.eligible = 1 AND video.last_checked_at > ${freshAfter}
       LIMIT 60
     )) = 60`;
+}
+
+export function mixIsEligible(genre: string, minChannels: string, freshAfter: string) {
+  const membership = inGenre('member', `${genre}.slug`);
+  return `${mixNumberIsFree(genre)}
+    AND (SELECT COUNT(*) FROM channels member
+         WHERE member.enabled = 1 AND member.status = 'live' AND ${membership}) >= ${minChannels}
+    AND ${mixHasEnoughVideos(genre, freshAfter)}`;
 }
 
 export async function mixChannels(

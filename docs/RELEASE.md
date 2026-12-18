@@ -73,6 +73,12 @@ Proceed with the deploy only after the migration command succeeds. D1 migrations
 4. **Watch ingestion.** Sign in to `/admin` on the deployed hostname and check the Ingest panel for the quota meter, recent jobs, and flagged videos. Ingest runs every 10 minutes with one channel per tick by default. Allow at least 12.5 hours for the first pass across 75 channels, with extra time for resumable backfills. Channels become live at 25 eligible videos by default. Review `insufficient` channels and their exclusion summaries, and use ingest logs to investigate channels in `error`.
 5. **Verify the live release.** Check that `/api/time` returns server time, `/api/lineup` lists live channels, and the guide shows a current and upcoming slot. Tune into an approved channel and confirm playback, Start Over, and Back to Live. Check the Worker’s scheduled logs for the nightly refresh and tomorrow’s schedule prewarm. The YouTube quota hard stop is 8,000 units per Pacific day. If it is reached, check the ledger and resume after the Pacific-day reset.
 
+### Admin-created genres and Mix visibility
+
+Create a genre with an unused 100-number block. The block number belongs to its Mix. Creator channel numbers start one above it. A genre appears on the next lineup request after saving. It becomes a Mix when the flag is enabled, at least three enabled live creators are assigned by default, and the genre has at least 60 fresh, eligible videos. A creator may belong through either their primary or secondary genre.
+
+Admin writes advance the D1 lineup revision in the same transaction, so subsequent requests bypass prior edge entries. Changes without a revision update may take up to 300 seconds to appear in the lineup API. A page that already loaded its lineup needs a new request or reload. Mix KV stores frozen slots, and genre name, color, and icon edits reuse those slots. Creator membership changes invalidate affected Mix snapshots for today and tomorrow UTC.
+
 ### Local cron smoke
 
 Build the Worker and start Wrangler on a loopback address. With the local seed present, an ingest tick can spend YouTube quota if `YOUTUBE_API_KEY` is configured.
