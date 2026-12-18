@@ -107,7 +107,7 @@ Status key: `PASS` (verified in code/spec) · `PENDING` (designed in spec; verif
 
 ## 4. Required Legal Page Copy (for Copilot — TT-P5)
 
-> Replace `[CONTACT_EMAIL]` with Derek's chosen email address before launch. Review with counsel if CouchWave ever adds monetization or user accounts.
+> Replace `couchwave@deramcreative.com` with Derek's chosen email address before launch. Review with counsel if CouchWave ever adds monetization or user accounts.
 
 ### 4.1 `/about` — Attribution & Disclaimer
 
@@ -117,7 +117,7 @@ Status key: `PASS` (verified in code/spec) · `PENDING` (designed in spec; verif
 >
 > **CouchWave is not affiliated with, endorsed by, or sponsored by YouTube or Google LLC.**
 >
-> Are you a creator who would like your channel added, updated, or removed from the CouchWave guide? Contact us at **[CONTACT_EMAIL]** and we will update or remove your listing promptly.
+> Are you a creator who would like your channel added, updated, or removed from the CouchWave guide? Contact us at **couchwave@deramcreative.com** and we will update or remove your listing promptly.
 
 ### 4.2 `/terms` — Terms of Service (Required YouTube Clauses)
 
@@ -164,7 +164,7 @@ Status key: `PASS` (verified in code/spec) · `PENDING` (designed in spec; verif
 >
 > **Contact**
 >
-> For privacy questions or requests, contact **[CONTACT_EMAIL]**.
+> For privacy questions or requests, contact **couchwave@deramcreative.com**.
 
 ### 4.4 Footer (Every Screen)
 
@@ -180,7 +180,7 @@ Status key: `PASS` (verified in code/spec) · `PENDING` (designed in spec; verif
 - [ ] `Referrer-Policy: strict-origin-when-cross-origin` verified on HTTP responses and `referrerpolicy` attribute verified on `<iframe>`.
 - [ ] Autoplay does not start when tab is hidden or player is ≤50% visible; only one `<iframe>` player exists in the DOM.
 - [ ] Official YouTube brand asset used (unmodified) and links back to YouTube.
-- [ ] `/terms`, `/privacy`, `/about` live with `[CONTACT_EMAIL]` populated and links to YouTube ToS + Google Privacy Policy verified.
+- [ ] `/terms`, `/privacy`, `/about` live with `couchwave@deramcreative.com` populated and links to YouTube ToS + Google Privacy Policy verified.
 - [ ] D1 query confirms zero eligible videos with `madeForKids`, `ageRestricted`, `embeddable=false`, `live/upcoming`, Shorts, or `>7200s`.
 - [ ] `refreshTick` 30-day deletion test verified; KV schedule TTL ≤ 48h verified.
 - [ ] `YOUTUBE_API_KEY` absent from repo, client bundle, logs, and fixtures.
