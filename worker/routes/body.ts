@@ -3,7 +3,7 @@ import type { ZodType } from 'zod';
 import type { WorkerEnv } from '../env';
 import { ApiException } from '../http';
 
-export async function jsonBody<T>(c: Context<WorkerEnv>, schema: ZodType<T>): Promise<T> {
+export async function jsonBody<T>(c: Context<WorkerEnv>, schema: ZodType<T>, validationStatus: 400 | 422 = 400): Promise<T> {
   if (c.req.header('content-type')?.split(';', 1)[0].trim().toLowerCase() !== 'application/json') {
     throw new ApiException(415, 'UNSUPPORTED_MEDIA_TYPE', 'Send an application/json body');
   }
@@ -34,6 +34,6 @@ export async function jsonBody<T>(c: Context<WorkerEnv>, schema: ZodType<T>): Pr
     throw new ApiException(400, 'INVALID_JSON', 'Send a valid JSON body');
   }
   const result = schema.safeParse(value);
-  if (!result.success) throw new ApiException(400, 'INVALID_BODY', result.error.issues[0].message);
+  if (!result.success) throw new ApiException(validationStatus, 'INVALID_BODY', result.error.issues[0].message);
   return result.data;
 }

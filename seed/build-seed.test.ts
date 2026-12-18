@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -84,10 +85,59 @@ describe('buildSeedSql', () => {
   it('produces idempotent SQL with escaped single quotes', () => {
     const sql = buildSeedSql(SAMPLE_GENRES, SAMPLE_CHANNELS, 1_700_000_000_000);
     expect(sql).not.toMatch(/^(BEGIN|COMMIT|SAVEPOINT|ROLLBACK)\b/im); // remote D1 rejects these
-    expect(sql).toContain('ON CONFLICT(slug) DO UPDATE SET');
-    expect(sql).toContain('ON CONFLICT(id) DO UPDATE SET');
+    expect(sql).toContain('ON CONFLICT(slug) DO NOTHING');
+    expect(sql).toContain('ON CONFLICT(id) DO NOTHING');
+    expect(sql).not.toMatch(/\b(?:UPDATE SET|DELETE FROM)\b/);
     expect(sql).toContain("'Bob''s Makers'");
     expect(sql).toContain('UUHnyfMqiRRG1u-2MsSQLbXA');
+  });
+
+  it('preserves existing genre names and every admin-selected assignment on an insert-only rerun', () => {
+    const db = new DatabaseSync(':memory:');
+    const migrations = resolve(here, '../migrations');
+    try {
+      for (const file of readdirSync(migrations).filter((file) => file.endsWith('.sql')).sort()) {
+        db.exec(readFileSync(resolve(migrations, file), 'utf8'));
+      }
+      const timestamp = 1_700_000_000_000;
+      const existing = SAMPLE_CHANNELS[0]!.channel_id;
+      const custom = { slug: 'ambient', name: 'Seeded title', number_block: 1100, color: '#111', icon: 'compass' };
+      db.exec(buildSeedSql(SAMPLE_GENRES, SAMPLE_CHANNELS.slice(0, 1), timestamp));
+      db.exec(`
+        INSERT INTO genres (slug, name, number_block, color, icon) VALUES ('ambient', 'My Ambient', 1100, '#345', 'palette');
+        UPDATE genres SET name = 'My Science' WHERE slug = 'science';
+      `);
+      db.prepare("UPDATE channels SET number = 1101, primary_genre = 'ambient', title = 'My creator' WHERE id = ?").run(existing);
+      db.prepare("DELETE FROM channel_genres WHERE channel_id = ? AND genre_slug = 'science'").run(existing);
+      db.prepare("INSERT INTO channel_genres (channel_id,genre_slug) VALUES (?, 'ambient')").run(existing);
+      const sql = buildSeedSql([...SAMPLE_GENRES, custom], SAMPLE_CHANNELS, timestamp);
+      db.exec(sql);
+      db.exec(sql);
+      expect(db.prepare("SELECT name, color, icon FROM genres WHERE slug = 'ambient'").get())
+        .toEqual({ name: 'My Ambient', color: '#345', icon: 'palette' });
+      expect(db.prepare("SELECT name FROM genres WHERE slug = 'science'").get()).toEqual({ name: 'My Science' });
+      expect(db.prepare('SELECT number, primary_genre, title FROM channels WHERE id = ?').get(existing))
+        .toEqual({ number: 1101, primary_genre: 'ambient', title: 'My creator' });
+      expect(db.prepare('SELECT genre_slug FROM channel_genres WHERE channel_id = ?').all(existing))
+        .toEqual([{ genre_slug: 'ambient' }]);
+      expect(db.prepare('SELECT genre_slug FROM channel_genres WHERE channel_id = ? ORDER BY genre_slug')
+        .all(SAMPLE_CHANNELS[1]!.channel_id)).toEqual([{ genre_slug: 'makers' }, { genre_slug: 'science' }]);
+
+      db.exec(buildSeedSql(SAMPLE_GENRES, SAMPLE_CHANNELS, timestamp, { reset: true }));
+      expect(db.prepare("SELECT name FROM genres WHERE slug = 'science'").get()).toEqual({ name: 'Science & Nature' });
+      expect(db.prepare("SELECT name FROM genres WHERE slug = 'ambient'").get()).toEqual({ name: 'My Ambient' });
+      expect(db.prepare('SELECT genre_slug FROM channel_genres WHERE channel_id = ?').all(existing))
+        .toEqual([{ genre_slug: 'science' }]);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('generates overwrite and membership cleanup statements only in reset mode', () => {
+    const sql = buildSeedSql(SAMPLE_GENRES, SAMPLE_CHANNELS, 1_700_000_000_000, { reset: true });
+    expect(sql).toContain('ON CONFLICT(slug) DO UPDATE SET');
+    expect(sql).toContain('ON CONFLICT(id) DO UPDATE SET');
+    expect(sql).toContain('DELETE FROM channel_genres');
   });
 
   it('rejects channel numbers outside their primary genre block', () => {

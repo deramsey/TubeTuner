@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { hasSession, issueSession, sessionCookie, tokensMatch } from '../auth/session';
 import { adminChannels, insertGenres, requireChannel, validateGenres, writeAdmin } from '../db/admin';
+import { adminGenres, assertGenreBlockAvailable } from '../db/admin-genres';
 import { genres } from '../db/channels';
 import { invalidateChannelMixes } from '../db/mix-invalidation';
 import type { Bindings, WorkerEnv } from '../env';
@@ -21,14 +22,21 @@ const channelFields = {
 };
 const createChannel = z.strictObject({ channelId, ...channelFields });
 const updateChannel = z.strictObject({ ...channelFields, enabled: z.boolean() }).partial();
+const genreSlug = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Use lowercase letters, digits, and single hyphens for the genre slug')
+  .max(64, 'The genre slug must be no more than 64 characters')
+  .refine((value) => value !== 'all' && value !== 'favorites', 'The slugs all and favorites are reserved');
+const genreIcons = ['atom', 'cpu', 'chip', 'gamepad', 'gamepad-2', 'smile', 'laugh', 'fork',
+  'utensils', 'compass', 'hammer', 'landmark', 'car', 'palette'] as const;
 const genreFields = {
-  name: z.string().trim().min(1).max(100),
-  color: z.string().regex(/^#[0-9A-Fa-f]{3}(?:[0-9A-Fa-f]{3})?$/),
-  icon: z.string().trim().min(1).max(64),
-  numberBlock: number.refine((value) => value % 100 === 0),
+  name: z.string().trim().min(1, 'Enter a genre name').max(100, 'The genre name must be no more than 100 characters'),
+  color: z.string().trim().regex(/^#[0-9A-Fa-f]{3}(?:[0-9A-Fa-f]{3})?$/, 'Use a hex color such as #357 or #3366CC'),
+  icon: z.enum(genreIcons, { error: 'Choose a supported genre icon: ' + genreIcons.join(', ') }),
+  numberBlock: z.number({ error: 'Enter a positive multiple of 100 for the channel block' })
+    .refine((value) => Number.isSafeInteger(value) && value >= 100 && value <= Number.MAX_SAFE_INTEGER - 99 && value % 100 === 0,
+      'Enter a positive multiple of 100 for the channel block'),
   sortOrder: z.number().int().optional(),
 };
-const updateGenre = z.strictObject({ slug: slug.optional(), ...genreFields }).partial();
+const updateGenre = z.strictObject({ slug: genreSlug, ...genreFields }).partial();
 
 // TT-G5 can pass YouTubeClient.resolveChannelPreview through this interface.
 export interface ResolvedChannel {
@@ -189,11 +197,14 @@ export function createAdminRoutes(resolveChannel?: ChannelResolver) {
     return c.body(null, 202);
   });
 
-  admin.get('/genres', async (c) => c.json(await genres(c.env.DB)));
+  admin.get('/genres', async (c) => c.json(await adminGenres(c.env)));
 
   admin.post('/genres', async (c) => {
-    const data = await jsonBody(c, z.strictObject({ slug, ...genreFields }));
+    const data = await jsonBody(c, z.strictObject({ slug: genreSlug, ...genreFields }), 422);
     const db = c.env.DB;
+    const existing = await db.prepare('SELECT 1 FROM genres WHERE slug = ?').bind(data.slug).first();
+    if (existing) throw new ApiException(409, 'GENRE_SLUG_CONFLICT', 'A genre with this slug already exists');
+    await assertGenreBlockAvailable(db, data.slug, data.numberBlock);
     await writeAdmin(db, [db.prepare(`
       INSERT INTO genres (slug, name, color, icon, number_block, sort_order) VALUES (?, ?, ?, ?, ?, ?)
     `).bind(data.slug, data.name, data.color, data.icon, data.numberBlock, data.sortOrder ?? 0)]);
@@ -201,18 +212,22 @@ export function createAdminRoutes(resolveChannel?: ChannelResolver) {
   });
 
   admin.patch('/genres/:slug?', async (c) => {
-    const data = await jsonBody(c, updateGenre);
-    const id = c.req.param('slug') ?? data.slug;
-    if (!id || (data.slug && data.slug !== id)) throw new ApiException(400, 'INVALID_GENRE', 'Supply the genre slug');
+    const data = await jsonBody(c, updateGenre, 422);
+    const parsed = genreSlug.safeParse(c.req.param('slug') ?? data.slug);
+    if (!parsed.success) throw new ApiException(422, 'INVALID_GENRE', parsed.error.issues[0].message);
+    const id = parsed.data;
+    if (data.slug && data.slug !== id) throw new ApiException(422, 'INVALID_GENRE', 'The genre slug cannot be changed');
     const db = c.env.DB;
-    if (!(await genres(db)).some((genre) => genre.slug === id)) {
-      throw new ApiException(404, 'GENRE_NOT_FOUND', 'Genre not found');
-    }
-    if (data.numberBlock !== undefined) {
+    const current = (await genres(db)).find((genre) => genre.slug === id);
+    if (!current) throw new ApiException(404, 'GENRE_NOT_FOUND', 'Genre not found');
+    if (data.numberBlock !== undefined && data.numberBlock !== current.numberBlock) {
+      await assertGenreBlockAvailable(db, id, data.numberBlock);
       const occupied = await db.prepare(`
-        SELECT 1 FROM channels WHERE primary_genre = ? AND (number < ? OR number >= ?) LIMIT 1
-      `).bind(id, data.numberBlock, data.numberBlock + 100).first();
-      if (occupied) throw new ApiException(409, 'GENRE_IN_USE', 'Move channels before changing the number block');
+        SELECT number FROM channels WHERE primary_genre = ? AND (number <= ? OR number > ?) LIMIT 1
+      `).bind(id, data.numberBlock, data.numberBlock + 99).first<number>('number');
+      if (occupied !== null) {
+        throw new ApiException(409, 'GENRE_IN_USE', `Move channel ${occupied} before changing the number block`);
+      }
     }
     await writeAdmin(db, [db.prepare(`
       UPDATE genres SET name = COALESCE(?, name), color = COALESCE(?, color), icon = COALESCE(?, icon),
