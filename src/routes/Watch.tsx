@@ -1,20 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
-import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Outlet, useLocation, useNavigate, useParams } from 'react-router-dom';
 import type { Lineup, Slot, SlotCreator } from '../../shared/contract';
 import { Button, ChannelBadge, Chip, IconButton, ProgressBar, Toast } from '../components';
 import { ChannelFinder } from '../components/ChannelFinder';
 import { WatchIcon } from '../components/WatchIcon';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
+import { useServerNow } from '../hooks/useServerNow';
 import { fixtureGenres, fixtureLineup, fixtureSlot, isFixtureMode } from '../lib/fixtures';
 import { useApiResource } from '../lib/api';
 import { readLocal, writeLocal } from '../lib/storage';
 import { lastChannel, recordTune, scheduleSleepExpiry, sleepMinutes, surpriseChannel, type SleepMinutes } from '../lib/viewerShortcuts';
 import { createPlayerEngine, type CouchWavePlayerEngine, type PlaybackState } from '../player';
+import type { GuideSelection } from './guideContext';
 
 export default function Watch() {
   const params = useParams();
   const location = useLocation();
   const navigate = useNavigate();
+  const isFullGuide = /^\/guide\/?$/.test(location.pathname);
   const fixtureMode = isFixtureMode();
   const stageRef = useRef<HTMLDivElement>(null);
   const playerRef = useRef<HTMLDivElement>(null);
@@ -49,6 +52,7 @@ export default function Watch() {
   const [sleepEnded, setSleepEnded] = useState(false);
   const [barVisible, setBarVisible] = useState(true);
   const [playback, setPlayback] = useState<(PlaybackState & { creator?: SlotCreator }) | null>(null);
+  const [guidePreview, setGuidePreview] = useState<{ key: string; selection: GuideSelection } | null>(null);
   const [playerError, setPlayerError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [fixtureMuted, setFixtureMuted] = useState(() => readLocal('settings', { startMuted: false }).startMuted);
@@ -62,6 +66,7 @@ export default function Watch() {
   const channelList = [...(lineup?.channels ?? [])].sort((a, b) => a.number - b.number);
   const channelNumbers = channelList.map((item) => item.number);
   const playerReady = fixtureMode || Boolean(lineup?.channels.length);
+  const serverTime = useServerNow(fixtureMode, onboarded || isFullGuide);
 
   const routeNumber = params.number ? Number(params.number) : NaN;
   const requestedNumber = Number.isSafeInteger(routeNumber) ? routeNumber : storedNumber;
@@ -71,7 +76,7 @@ export default function Watch() {
   const selectedNumberRef = useRef(selectedNumber);
   const recentsRef = useRef(recents);
   const channel = lineup?.channels.find((item) => item.number === selectedNumber) ?? lineup?.channels[0];
-  useDocumentTitle(onboarded && channel ? channel.title : '');
+  useDocumentTitle(isFullGuide ? 'Guide' : onboarded && channel ? channel.title : '');
   const genre = channel
     ? (lineup?.genres.find((item) => item.slug === channel.primaryGenre) ?? fixtureGenres[0]!)
     : null;
@@ -105,6 +110,16 @@ export default function Watch() {
     : (playback?.muted ?? readLocal('settings', { startMuted: false }).startMuted);
   const currentVolume = fixtureMode ? fixtureVolume : (playback?.volume ?? fixtureVolume);
   const previousNumber = lastChannel(recents, selectedNumber, channelNumbers);
+  const guideSelection = guidePreview?.key === location.key ? guidePreview.selection : null;
+  const previewChannel = guideSelection ? guideSelection.channel : activeChannel;
+  const previewSlot = guideSelection ? guideSelection.slot : (fixtureMode || playback?.channelNumber === selectedNumber ? activeSlot : null);
+  const previewProgress = previewSlot && previewSlot.end > previewSlot.start
+    ? Math.max(0, Math.min(100, (serverTime.now - previewSlot.start) / (previewSlot.end - previewSlot.start) * 100))
+    : 0;
+  const previewTime = previewSlot
+    ? serverTime.now < previewSlot.start ? `Starts in ${Math.ceil((previewSlot.start - serverTime.now) / 60_000)} min`
+      : serverTime.now < previewSlot.end ? `${Math.ceil((previewSlot.end - serverTime.now) / 60_000)} min left` : 'Ended'
+    : '';
 
   const changeVolume = (volume: number) => {
     const next = Math.min(100, Math.max(0, Math.round(volume)));
@@ -183,13 +198,39 @@ export default function Watch() {
     tune(channelList[(index + delta + channelList.length) % channelList.length]!.number);
   };
 
-  const toggleFavorite = () => {
-    if (!channel) return;
-    const nextFavorites = favorites.includes(channel.number)
-      ? favorites.filter((number) => number !== channel.number)
-      : [...favorites, channel.number];
+  const toggleFavorite = (number = channel?.number) => {
+    if (number === undefined) return;
+    const nextFavorites = favorites.includes(number)
+      ? favorites.filter((favorite) => favorite !== number)
+      : [...favorites, number];
     setFavorites(nextFavorites);
     writeLocal('favorites', nextFavorites);
+  };
+
+  const tuneFromGuide = (number: number) => {
+    if (!channelNumbers.includes(number)) return;
+    stageRef.current?.scrollIntoView({ block: 'start', behavior: 'instant' });
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const current = currentSelection();
+      if (number !== current) {
+        setStoredNumber(number);
+        setFixtureStartOver(false);
+        rememberChannel(number, current);
+        setPlayerError(null);
+      } else if (onboarded && !sleepEndedRef.current) {
+        setFixtureStartOver(false);
+        engineRef.current?.goLive();
+      }
+      if (sleepEndedRef.current) {
+        sleepEndedRef.current = false;
+        setSleepEnded(false);
+        if (number === current) engineRef.current?.resume();
+      }
+      if (!onboarded) {
+        setOnboarded(true);
+        writeLocal('onboarded', true);
+      }
+    }));
   };
 
   const wakeBar = () => {
@@ -210,7 +251,6 @@ export default function Watch() {
       ? window.innerHeight - 204
       : window.innerHeight * 0.62 - (phoneLayout ? 224 : 204);
     if (availableWidth < 200 || availableHeight < 200) {
-      engineRef.current?.pause();
       navigate(`/guide${location.search}`);
       return;
     }
@@ -238,6 +278,7 @@ export default function Watch() {
     const settings = readLocal('settings', { startMuted: false });
     const engine = createPlayerEngine({
       startMuted: settings.startMuted,
+      clock: serverTime.clock,
       onToast: (message) => {
         setToast(message);
         window.setTimeout(() => setToast(null), 4000);
@@ -263,7 +304,7 @@ export default function Watch() {
       engine.destroy();
       engineRef.current = null;
     };
-  }, [fixtureMode, onboarded, playerReady]);
+  }, [fixtureMode, onboarded, playerReady, serverTime.clock]);
 
   useEffect(() => {
     if (!onboarded || fixtureMode || !channel || !engineRef.current || sleepEndedRef.current) return;
@@ -325,6 +366,7 @@ export default function Watch() {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (isFullGuide) return;
       if (event.ctrlKey || event.metaKey || event.altKey) return;
       if (event.target instanceof HTMLElement && (event.target.isContentEditable || event.target.matches('input, textarea'))) return;
       const moveControlFocus = (target: HTMLElement, key: string) => {
@@ -387,6 +429,7 @@ export default function Watch() {
       if (event.key.toLowerCase() === 't') toggleFullscreen();
     };
     const onMouseMove = (event: MouseEvent) => {
+      if (isFullGuide) return;
       if (event.movementX === 0 && event.movementY === 0) return;
       if (event.target instanceof Element && event.target.closest('.player-stage')) return;
       wakeBar();
@@ -405,7 +448,7 @@ export default function Watch() {
     wakeBar();
   };
 
-  if (!onboarded) {
+  if (!onboarded && !isFullGuide) {
     return (
       <section className="tune-splash">
         <div className="tune-splash__glow" aria-hidden="true" />
@@ -428,6 +471,16 @@ export default function Watch() {
     );
   }
 
+  if (isFullGuide && !lineup?.channels.length) {
+    return <Outlet context={{
+      selection: guideSelection,
+      select: (selection: GuideSelection) => setGuidePreview({ key: location.key, selection }),
+      tune: tuneFromGuide,
+      serverTime,
+      lineupResult,
+      favorites,
+    }} />;
+  }
   if (!fixtureMode && lineupResult.loading && !lineup) {
     return <div className="route-loading" role="status">Loading live channel lineup…</div>;
   }
@@ -439,20 +492,40 @@ export default function Watch() {
   }
 
   return (
-    <section className={`watch-layout ${guideOpen ? 'has-guide' : ''}`}>
-      <h1 className="sr-only">Now Watching: {activeChannel?.title}</h1>
+    <section className={`watch-layout ${guideOpen && !isFullGuide ? 'has-guide' : ''} ${isFullGuide ? 'is-full-guide' : ''}`}>
+      {!isFullGuide && <h1 className="sr-only">Now Watching: {activeChannel?.title}</h1>}
       <div className={`watch-stage ${barVisible || sleepEnded || helpOpen || moreOpen || finderOpen ? 'bar-visible' : ''}`} ref={stageRef} data-testid="watch-stage">
         <div className="watch-stage__player" data-testid="yt-player">
           <div
             className="player-stage"
             ref={playerRef}
             data-testid="player-stage"
+            role="region"
             aria-label="Video player stage"
           >
             {fixtureMode && <div className="fixture-stage-label">Fixture preview · player playback disabled</div>}
           </div>
         </div>
         <div className="now-bar-slot">
+          {isFullGuide ? (
+            <div className="guide-player-info">
+              {previewChannel && <p className="guide-player-info__channel">Channel {previewChannel.number} · {previewChannel.title}</p>}
+              <h2>{previewSlot?.title ?? 'Ready to tune in'}</h2>
+              {previewSlot?.creator && <p>From {previewSlot.creator.title}</p>}
+              {previewSlot && <p>{new Date(previewSlot.start).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} – {new Date(previewSlot.end).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} · {previewTime}</p>}
+              {previewSlot && <ProgressBar value={previewProgress} label="Program progress" />}
+              <div className="guide-player-info__actions">
+                <Button variant="primary" disabled={!previewChannel || !channelNumbers.includes(previewChannel.number)} onClick={() => { if (previewChannel) tuneFromGuide(previewChannel.number); }}>Tune In</Button>
+                {previewChannel && <IconButton label={favorites.includes(previewChannel.number) ? 'Remove favorite' : 'Add favorite'} pressed={favorites.includes(previewChannel.number)} onClick={() => toggleFavorite(previewChannel.number)}><WatchIcon name="star" filled={favorites.includes(previewChannel.number)} /></IconButton>}
+              </div>
+              {playback?.status === 'blocked-autoplay' && (
+                playback.needsUserPlay
+                  ? <Button variant="primary" onClick={() => engineRef.current?.resume()}>Tap to play</Button>
+                  : <Button variant="secondary" onClick={() => engineRef.current?.setMuted(false)}>Tap for sound</Button>
+              )}
+              {playerError && <p className="inline-error" role="alert">{playerError}</p>}
+            </div>
+          ) : (
           <div
             className="now-bar"
             onFocus={() => { barFocused.current = true; wakeBar(); }}
@@ -510,7 +583,7 @@ export default function Watch() {
               <Button className="watch-controls__phone-surprise" onClick={surprise} disabled={channelList.length < 2}>Surprise me</Button>
               <Button className="watch-controls__more" aria-expanded={moreOpen} aria-controls="watch-secondary-actions watch-secondary-settings" onClick={() => setMoreOpen((open) => !open)}>More</Button>
               <div className="watch-controls__secondary" id="watch-secondary-actions">
-              <IconButton label={activeChannel && favorites.includes(activeChannel.number) ? 'Remove favorite' : 'Add favorite'} pressed={Boolean(activeChannel && favorites.includes(activeChannel.number))} onClick={toggleFavorite}><WatchIcon name="star" filled={Boolean(activeChannel && favorites.includes(activeChannel.number))} /></IconButton>
+              <IconButton label={activeChannel && favorites.includes(activeChannel.number) ? 'Remove favorite' : 'Add favorite'} pressed={Boolean(activeChannel && favorites.includes(activeChannel.number))} onClick={() => toggleFavorite()}><WatchIcon name="star" filled={Boolean(activeChannel && favorites.includes(activeChannel.number))} /></IconButton>
               <IconButton label="Open guide" onClick={toggleGuide}><WatchIcon name="guide" /></IconButton>
               <IconButton
                 label={currentMuted ? 'Unmute' : 'Mute'}
@@ -558,9 +631,10 @@ export default function Watch() {
               <p>↑/↓ Channel · [ / ] Volume · Digits Tune · / Find · G Guide · F Favorite · S Surprise me · B / Backspace Last channel · Z Sleep timer · L Live · R Start over · T Fullscreen · ? Help</p>
             </div>}
           </div>
+          )}
         </div>
       </div>
-      {!guideOpen && (
+      {!isFullGuide && !guideOpen && (
         <aside className="phone-channel-list" aria-label="Channels">
           <h2>Channels</h2>
           <div className="phone-channel-list__rows">
@@ -572,7 +646,7 @@ export default function Watch() {
           </div>
         </aside>
       )}
-      {guideOpen && (
+      {!isFullGuide && guideOpen && (
         <aside className="mini-guide" aria-label="Guide">
           <div className="mini-guide__header">
             <h2>Guide</h2>
@@ -588,6 +662,16 @@ export default function Watch() {
           ))}
         </aside>
       )}
+      {isFullGuide && <Outlet context={{
+        selection: guideSelection,
+        select: (selection: GuideSelection) => setGuidePreview({ key: location.key, selection }),
+        tune: tuneFromGuide,
+        serverTime,
+        lineupResult,
+        playingChannelNumber: onboarded ? (fixtureMode ? selectedNumber : playback?.channelNumber) : undefined,
+        playingVideoId: onboarded ? (fixtureMode ? activeSlot?.videoId : playback?.videoId) : undefined,
+        favorites,
+      }} />}
     </section>
   );
 }
