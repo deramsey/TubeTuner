@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import type { Channel, GuideResponse, Lineup, Slot } from '../../shared/contract';
-import { Button, ChannelBadge, Chip, Sheet } from '../components';
+import type { GuideResponse, Lineup } from '../../shared/contract';
+import { Button, ChannelBadge, Chip } from '../components';
 import { ChannelFinder } from '../components/ChannelFinder';
 import { useServerNow } from '../hooks/useServerNow';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
@@ -12,7 +12,7 @@ import { readLocal } from '../lib/storage';
 const ROW_HEIGHT = 72;
 const PHONE_ROW_HEIGHT = 124;
 const TV_ROW_HEIGHT = 144;
-const COLUMN_COUNT = 8; // Channel heading plus seven 30-minute periods.
+const PERIOD_COUNT = 7;
 const PERIOD_MS = 30 * 60 * 1000;
 const WINDOW_START_MS = 30 * 60 * 1000;
 const WINDOW_END_MS = 3 * 60 * 60 * 1000;
@@ -36,9 +36,10 @@ export default function Guide() {
   const rowHeight = tvMode ? TV_ROW_HEIGHT : periodWidth === PERIOD_WIDTH_MOBILE ? PHONE_ROW_HEIGHT : ROW_HEIGHT;
   const [genre, setGenre] = useState('all');
   const [finderOpen, setFinderOpen] = useState(false);
-  const [selectedSlot, setSelectedSlot] = useState<{ slot: Slot; channel: Channel } | null>(null);
   const [focusCell, setFocusCell] = useState({ row: 0, col: 0 });
   const pendingFocus = useRef(false);
+  const focusTime = useRef<number | null>(null);
+  const preserveFocusTime = useRef(false);
   const [favorites] = useState<number[]>(() => readLocal('favorites', []));
   const serverTime = useServerNow(fixtureMode);
   const lineupResult = useApiResource<Lineup>('/api/lineup', !fixtureMode);
@@ -77,20 +78,19 @@ export default function Guide() {
     const rows = fixtureMode
       ? fixtureGuideRows(channels, from, to)
       : (guideResult.data?.rows ?? []);
-    return new Map(rows.map((row) => [row.channelNumber, row.slots]));
+    return new Map(rows.map((row) => [row.channelNumber, row.slots
+      .filter((slot) => slot.end > from && slot.start < to && slot.end > slot.start)
+      .slice().sort((a, b) => a.start - b.start)]));
   }, [channels, fixtureMode, from, guideResult.data, to]);
   const startIndex = Math.max(0, Math.floor(scrollTop / rowHeight) - 4);
   const visibleCount = Math.ceil(viewportHeight / rowHeight) + 8;
   const visibleChannels = channels.slice(startIndex, startIndex + visibleCount);
-  const ticks = Array.from({ length: 7 }, (_, index) => index);
+  const ticks = Array.from({ length: PERIOD_COUNT }, (_, index) => index);
   const currentTime = serverTime.synced ? serverTime.now : 0;
   const nowOffset = currentTime ? WINDOW_START_MS + currentTime - windowStart : WINDOW_START_MS;
 
   const slotsFor = (channelNumber: number) => rowByNumber.get(channelNumber) ?? [];
-  const slotForPeriod = (channelNumber: number, period: number): Slot | null => {
-    const sampleAt = period === 1 ? serverTime.now : from + period * PERIOD_MS + PERIOD_MS / 2;
-    return slotsFor(channelNumber).find((slot) => sampleAt >= slot.start && sampleAt < slot.end) ?? null;
-  };
+  const columnCount = Math.max(PERIOD_COUNT + 1, ...channels.map((channel) => slotsFor(channel.number).length + 1));
 
   const closeFinder = () => {
     setFinderOpen(false);
@@ -108,10 +108,11 @@ export default function Guide() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [finderOpen]);
 
-  const moveFocus = (row: number, col: number) => {
+  const moveFocus = (row: number, col: number, keepTime = false) => {
     if (!channels.length) return;
     const nextRow = Math.min(Math.max(row, 0), channels.length - 1);
-    const nextCol = Math.min(Math.max(col, 0), COLUMN_COUNT - 1);
+    const nextSlots = slotsFor(channels[nextRow]!.number);
+    const nextCol = Math.min(Math.max(col, 0), nextSlots.length);
     const view = gridRef.current;
     if (view) {
       if (nextRow * rowHeight < view.scrollTop) view.scrollTop = nextRow * rowHeight;
@@ -121,6 +122,7 @@ export default function Guide() {
       setScrollTop(view.scrollTop);
     }
     pendingFocus.current = true;
+    preserveFocusTime.current = keepTime;
     setFocusCell({ row: nextRow, col: nextCol });
   };
 
@@ -131,6 +133,7 @@ export default function Guide() {
     const grid = gridRef.current;
     if (!cell || !grid) return;
     cell.focus({ preventScroll: true });
+    preserveFocusTime.current = false;
     if (focusCell.col > 0) {
       const rect = cell.getBoundingClientRect();
       const gridRect = grid.getBoundingClientRect();
@@ -145,20 +148,36 @@ export default function Guide() {
     if (!(event.target instanceof Element) || !event.target.closest('[data-row][data-col]')) return;
     const { row, col } = focusCell;
     const page = Math.max(1, Math.floor(((gridRef.current?.clientHeight ?? 560) - 48) / rowHeight) - 1);
-    const moves: Record<string, [number, number]> = {
-      ArrowUp: [row - 1, col],
-      ArrowDown: [row + 1, col],
-      ArrowLeft: [row, col - 1],
-      ArrowRight: [row, col + 1],
-      PageUp: [row - page, col],
-      PageDown: [row + page, col],
-      Home: [row, 0],
-      End: [row, COLUMN_COUNT - 1],
+    const vertical: Record<string, number> = {
+      ArrowUp: -1, ArrowDown: 1, PageUp: -page, PageDown: page,
     };
-    const target = moves[event.key];
-    if (!target) return;
+    const delta = vertical[event.key];
+    if (delta !== undefined) {
+      const targetRow = Math.min(Math.max(row + delta, 0), channels.length - 1);
+      const targetSlots = slotsFor(channels[targetRow]!.number);
+      let targetCol = 0;
+      if (col > 0 && targetSlots.length && focusTime.current !== null) {
+        const time = focusTime.current;
+        const overlapping = targetSlots.findIndex((slot) => slot.start <= time && time < slot.end);
+        const nearest = targetSlots.reduce((best, slot, index) => {
+          const distance = Math.max(slot.start - time, time - slot.end, 0);
+          const previous = targetSlots[best]!;
+          return distance < Math.max(previous.start - time, time - previous.end, 0) ? index : best;
+        }, 0);
+        targetCol = (overlapping >= 0 ? overlapping : nearest) + 1;
+      }
+      event.preventDefault();
+      moveFocus(targetRow, targetCol, col > 0);
+      return;
+    }
+    const currentSlots = slotsFor(channels[row]?.number ?? -1);
+    const target = event.key === 'ArrowLeft' ? col - 1
+      : event.key === 'ArrowRight' ? col + 1
+        : event.key === 'Home' ? 0
+          : event.key === 'End' ? currentSlots.length : null;
+    if (target === null) return;
     event.preventDefault();
-    moveFocus(target[0], target[1]);
+    moveFocus(row, target);
   };
 
   const isLoading = !fixtureMode && (
@@ -213,7 +232,7 @@ export default function Guide() {
             element.scrollLeft = PERIOD_WIDTH_MOBILE;
             initializedGrid.current = true;
           }
-        }} className="guide-grid" role="grid" aria-label="Channel guide" tabIndex={0} aria-rowcount={channels.length + 1} aria-colcount={COLUMN_COUNT} onKeyDown={onGridKeyDown} onScroll={(event) => {
+        }} className="guide-grid" role="grid" aria-label="Channel guide" tabIndex={0} aria-rowcount={channels.length + 1} aria-colcount={columnCount} onKeyDown={onGridKeyDown} onScroll={(event) => {
           event.currentTarget.style.setProperty('--guide-scroll-left', `${event.currentTarget.scrollLeft}px`);
           setScrollTop(event.currentTarget.scrollTop);
         }}>
@@ -249,34 +268,47 @@ export default function Guide() {
                       </div>
                       <button className="guide-channel-button" aria-label={`${channel.title}, channel ${channel.number}`} data-row={rowIndex} data-col={0} tabIndex={focusCell.row === rowIndex && focusCell.col === 0 ? 0 : -1} onFocus={() => setFocusCell({ row: rowIndex, col: 0 })} onClick={() => navigate(`/c/${channel.number}${location.search}`)} />
                     </div>
-                    {ticks.map((tick) => {
-                      const col = tick + 1;
-                      const slot = slotForPeriod(channel.number, tick);
-                      const isNow = tick === 1;
+                    <div className="guide-programs" role="presentation">
+                    {slotsFor(channel.number).map((slot, index) => {
+                      const col = index + 1;
+                      const clippedStart = Math.max(slot.start, from);
+                      const clippedEnd = Math.min(slot.end, to);
+                      const left = (clippedStart - from) / PERIOD_MS * periodWidth;
+                      const width = (clippedEnd - clippedStart) / PERIOD_MS * periodWidth;
+                      const isNow = currentTime >= slot.start && currentTime < slot.end;
+                      const startTime = new Date(slot.start).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+                      const credit = channel.kind === 'mix' && slot.creator ? `From ${slot.creator.title}` : '';
                       return (
                         <button
-                          className={`guide-slot ${isNow ? 'is-now' : ''}`}
+                          className={`guide-slot ${isNow ? 'is-now' : ''} ${width < 90 ? 'guide-slot--compact' : ''}`}
+                          style={{ left, width }}
                           role="gridcell"
                           aria-colindex={col + 1}
+                          aria-label={[`${channel.title}${channel.kind === 'mix' ? ' · MIX' : ''}`, slot.title, credit, `${isNow ? 'Live · ' : ''}${startTime}`].filter(Boolean).join(' ')}
                           data-row={rowIndex}
                           data-col={col}
                           tabIndex={focusCell.row === rowIndex && focusCell.col === col ? 0 : -1}
-                          onFocus={() => setFocusCell({ row: rowIndex, col })}
-                          key={tick}
-                          disabled={!slot}
+                          onFocus={() => {
+                            if (!preserveFocusTime.current) focusTime.current = (clippedStart + clippedEnd) / 2;
+                            preserveFocusTime.current = false;
+                            setFocusCell({ row: rowIndex, col });
+                          }}
+                          key={`${slot.videoId}-${slot.start}`}
                           onClick={() => {
-                            if (!slot) return;
                             if (isNow) navigate(`/c/${channel.number}${location.search}`);
-                            else setSelectedSlot({ slot, channel });
+                            else navigate(`/channel/${channel.number}${location.search}`);
                           }}
                         >
-                          <span className="guide-slot__channel">{channel.title}{channel.kind === 'mix' && ' · MIX'}</span>
-                          <strong>{slot?.title ?? 'No program'}</strong>
-                          {channel.kind === 'mix' && slot?.creator && <small>From {slot.creator.title}</small>}
-                          <small>{isNow ? 'Live' : slot ? new Date(slot.start).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '—'}</small>
+                          <span className="guide-slot__content">
+                            <span className="guide-slot__channel">{channel.title}{channel.kind === 'mix' && ' · MIX'}</span>{' '}
+                            <strong>{slot.title}</strong>{' '}
+                            {credit && <><small>{credit}</small>{' '}</>}
+                            <small>{isNow ? `Live · ${startTime}` : startTime}</small>
+                          </span>
                         </button>
                       );
                     })}
+                    </div>
                   </div>
                 );
               })}
@@ -284,21 +316,6 @@ export default function Guide() {
           </div>
         </div>
       </div>}
-      <Sheet open={Boolean(selectedSlot)} title="Program details" onClose={() => setSelectedSlot(null)}>
-        {selectedSlot && (
-          <div className="slot-details">
-            {selectedSlot.slot.thumbnailUrl && <img src={selectedSlot.slot.thumbnailUrl} alt="" width="480" height="270" />}
-            <h3>{selectedSlot.slot.title}</h3>
-            <p>{selectedSlot.channel.title} · {new Date(selectedSlot.slot.start).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</p>
-            {!fixtureMode && (
-              <a className="cw-button cw-button--secondary cw-button--md" href={`https://www.youtube.com/watch?v=${selectedSlot.slot.videoId}`} target="_blank" rel="noopener noreferrer">
-                <img className="youtube-icon" src="/youtube-icon-16-white.svg" alt="" aria-hidden="true" />
-                Watch on YouTube
-              </a>
-            )}
-          </div>
-        )}
-      </Sheet>
     </section>
   );
 }
