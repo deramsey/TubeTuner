@@ -15,7 +15,7 @@
     "lint": "eslint .",
     "typecheck": "tsc -b --noEmit",
     "test": "vitest run",
-    "test:scheduler:coverage": "vitest run --project unit worker/schedule/engine.test.ts --coverage --coverage.include=worker/schedule/engine.ts --coverage.thresholds.100",
+    "test:scheduler:coverage": "vitest run --project unit worker/schedule/engine.test.ts worker/schedule/mix.test.ts --coverage --coverage.include=worker/schedule/engine.ts --coverage.include=worker/schedule/mix.ts --coverage.thresholds.100",
     "test:e2e": "playwright test",
     "db:migrate:local": "wrangler d1 migrations apply tubetuner --local",
     "db:migrate:remote": "wrangler d1 migrations apply tubetuner --remote",

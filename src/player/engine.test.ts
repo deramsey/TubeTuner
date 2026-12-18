@@ -791,6 +791,82 @@ describe('CouchWavePlayerEngine (MVP.md §7.5)', () => {
     }
   });
 
+  it('tracks Slot.creator on PlaybackState and upNext across tune, startOver, goLive, error-skip, ENDED rejoin, and clears on creator channels (TT-G12)', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const baseMs = 1_700_000_000_000;
+    const c1 = { channelId: 'UCcreator000000000000001', channelNumber: 101, title: 'Veritasium' };
+    const c2 = { channelId: 'UCcreator000000000000002', channelNumber: 102, title: 'Mark Rober' };
+    const c3 = { channelId: 'UCcreator000000000000003', channelNumber: 103, title: 'SmarterEveryDay' };
+
+    const mixSchedule: ScheduleResponse = {
+      channel: {
+        id: 'mix:science',
+        number: 100,
+        title: 'Science & Nature Mix',
+        avatarUrl: '',
+        primaryGenre: 'science',
+        genres: ['science'],
+        youtubeUrl: '',
+        kind: 'mix',
+      },
+      slots: [
+        { videoId: 'mix_vid_001', title: 'Mix 1', thumbnailUrl: '', start: baseMs, end: baseMs + 600_000, creator: c1 },
+        { videoId: 'mix_vid_002', title: 'Mix 2', thumbnailUrl: '', start: baseMs + 600_000, end: baseMs + 1_200_000, creator: c2 },
+        { videoId: 'mix_vid_003', title: 'Mix 3', thumbnailUrl: '', start: baseMs + 1_200_000, end: baseMs + 1_800_000, creator: c3 },
+      ],
+    };
+
+    try {
+      const ctx = setupEngine({
+        initialNow: baseMs + 60_000,
+        fetchSchedule: async (ch) => (ch === 100 ? mixSchedule : makeSchedule(ch, baseMs)),
+      });
+      await ctx.mount();
+
+      // 1. Tune to mix channel 100
+      await ctx.engine.tune(100);
+      expect(ctx.engine.getState().creator).toEqual(c1);
+      expect(ctx.engine.getState().upNext?.creator).toEqual(c2);
+
+      // Snapshot cloning: mutating returned creator does not alter internal state
+      const snap = ctx.engine.getState();
+      snap.creator!.title = 'Mutated';
+      expect(ctx.engine.getState().creator?.title).toBe('Veritasium');
+
+      // 2. startOver preserves current slot creator and upNext creator
+      ctx.engine.startOver();
+      expect(ctx.engine.getState().creator).toEqual(c1);
+      expect(ctx.engine.getState().upNext?.creator).toEqual(c2);
+
+      // 3. Error-skip (150) moves to slot 2 and updates creator + upNext.creator
+      ctx.getHarness().triggerError(150);
+      expect(ctx.engine.getState().videoId).toBe('mix_vid_002');
+      expect(ctx.engine.getState().creator).toEqual(c2);
+      expect(ctx.engine.getState().upNext?.creator).toEqual(c3);
+
+      // 4. goLive returns to slot 1 while still in slot 1 window
+      ctx.engine.goLive();
+      expect(ctx.engine.getState().videoId).toBe('mix_vid_001');
+      expect(ctx.engine.getState().creator).toEqual(c1);
+      expect(ctx.engine.getState().upNext?.creator).toEqual(c2);
+
+      // 5. ENDED rejoin when clock has moved to slot 3 updates creator to c3 and clears upNext
+      ctx.setNow(baseMs + 1_300_000);
+      ctx.getHarness().triggerState(YTPlayerState.ENDED);
+      expect(ctx.engine.getState().videoId).toBe('mix_vid_003');
+      expect(ctx.engine.getState().creator).toEqual(c3);
+      expect(ctx.engine.getState().upNext).toBeUndefined();
+
+      // 6. Tuning to a creator channel (no Slot.creator) clears creator and upNext.creator
+      await ctx.engine.tune(101);
+      expect(ctx.engine.getState().creator).toBeUndefined();
+      expect(ctx.engine.getState().upNext?.creator).toBeUndefined();
+      ctx.engine.destroy();
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
   it('manual pause() cancels pendingRejoinOnVisible and hiddenPauseTimer so returning visible stays paused (TT-P8)', async () => {
     vi.useFakeTimers();
     const listeners = new Map<string, Set<() => void>>();

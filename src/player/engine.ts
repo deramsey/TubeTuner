@@ -1,4 +1,4 @@
-import type { ReportRequest, ScheduleResponse, Slot } from '../../shared/contract';
+import type { ReportRequest, ScheduleResponse, Slot, SlotCreator } from '../../shared/contract';
 import { ServerClock } from './clock';
 import { loadYouTubeIframeApi } from './iframe-api';
 import {
@@ -30,6 +30,7 @@ const SKIPPABLE_ERROR_CODES = new Set([2, 5, 100, 101, 150]);
 /** Client identity / Referer configuration error (do not skip in a loop; see compliance doc R2c). */
 const REFERRER_CONFIG_ERROR_CODE = 153;
 
+export type { SlotCreator } from '../../shared/contract';
 export type Mode = 'live' | 'startover';
 
 export interface PlaybackState {
@@ -42,7 +43,9 @@ export interface PlaybackState {
   mode: Mode;
   behindLiveSec: number; // 0 when live
   status: 'idle' | 'loading' | 'playing' | 'paused' | 'blocked-autoplay' | 'error';
-  upNext?: { videoId: string; title: string; start: number };
+  /** Source creator of the active slot (present only on mix-channel slots; MVP §6.4). */
+  creator?: SlotCreator;
+  upNext?: { videoId: string; title: string; start: number; creator?: SlotCreator };
   muted?: boolean;
   /** True when muted autoplay recovery exhausted its retries and requires a user click ("Tap to play"). */
   needsUserPlay?: boolean;
@@ -299,7 +302,16 @@ export class CouchWavePlayerEngine implements PlayerEngine {
   }
 
   getState(): PlaybackState {
-    return { ...this.state, upNext: this.state.upNext ? { ...this.state.upNext } : undefined };
+    return {
+      ...this.state,
+      creator: this.state.creator ? { ...this.state.creator } : undefined,
+      upNext: this.state.upNext
+        ? {
+            ...this.state.upNext,
+            ...(this.state.upNext.creator ? { creator: { ...this.state.upNext.creator } } : {}),
+          }
+        : undefined,
+    };
   }
 
   subscribe(fn: (s: PlaybackState) => void): () => void {
@@ -604,6 +616,8 @@ export class CouchWavePlayerEngine implements PlayerEngine {
       status: 'loading',
       behindLiveSec: 0,
       needsUserPlay: false,
+      creator: undefined,
+      upNext: undefined,
       errorCode: undefined,
       errorMessage: undefined,
       lastErrorVideoId: undefined,
@@ -654,11 +668,21 @@ export class CouchWavePlayerEngine implements PlayerEngine {
     const nowMs = this.clock.now();
     const behindLiveSec = Math.max(0, Math.round((nowMs - slot.start) / 1_000));
 
+    const nextSlot = this.slots[this.currentSlotIndex + 1];
     this.emit({
       mode: 'startover',
       position: 0,
       behindLiveSec,
       status: 'loading',
+      creator: slot.creator ? { ...slot.creator } : undefined,
+      upNext: nextSlot
+        ? {
+            videoId: nextSlot.videoId,
+            title: nextSlot.title,
+            start: nextSlot.start,
+            ...(nextSlot.creator ? { creator: { ...nextSlot.creator } } : {}),
+          }
+        : undefined,
       errorCode: undefined,
       errorMessage: undefined,
     });
@@ -744,8 +768,14 @@ export class CouchWavePlayerEngine implements PlayerEngine {
     const behindLiveSec =
       mode === 'live' ? 0 : Math.max(0, Math.round((nowMs - slot.start) / 1_000 - startSeconds));
 
+    const creator = slot.creator ? { ...slot.creator } : undefined;
     const upNext = nextSlot
-      ? { videoId: nextSlot.videoId, title: nextSlot.title, start: nextSlot.start }
+      ? {
+          videoId: nextSlot.videoId,
+          title: nextSlot.title,
+          start: nextSlot.start,
+          ...(nextSlot.creator ? { creator: { ...nextSlot.creator } } : {}),
+        }
       : undefined;
 
     if (!this.canAutoplayNow()) {
@@ -760,6 +790,7 @@ export class CouchWavePlayerEngine implements PlayerEngine {
         mode,
         behindLiveSec,
         status: 'paused',
+        creator,
         upNext,
       });
       return;
@@ -779,6 +810,7 @@ export class CouchWavePlayerEngine implements PlayerEngine {
       status: shouldStartMuted && !this.preferredStartMuted ? 'blocked-autoplay' : 'loading',
       muted: this.muted,
       needsUserPlay: false,
+      creator,
       upNext,
       ...(preserveError
         ? {}

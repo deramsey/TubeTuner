@@ -6,8 +6,9 @@ import { resolveYouTubeChannel } from './admin-resolver';
 import { createAdminRoutes } from './routes/admin';
 import { reportRoutes } from './routes/report';
 import { publicRoutes } from './routes/public';
-import { prewarmSchedules, scheduleWindow } from './schedule/store';
+import { prewarmSchedules, scheduleBatches, scheduleWindow } from './schedule/store';
 import { runScheduledIngest, runScheduledRefresh } from './ingest';
+import { mixChannels } from './db/mixes';
 
 const app = new Hono<WorkerEnv>();
 app.use('*', async (c, next) => {
@@ -71,19 +72,17 @@ export default {
         const now = Date.now();
         await env.DB.batch([
           env.DB.prepare('DELETE FROM schedule_snapshots WHERE expires_at <= ?').bind(now),
+          env.DB.prepare('DELETE FROM mix_schedule_snapshots WHERE expires_at <= ?').bind(now),
           env.DB.prepare('DELETE FROM channel_previews WHERE expires_at <= ?').bind(now),
           env.DB.prepare('DELETE FROM video_report_limits WHERE window_start < ?').bind(now - 60_000),
         ]);
-        const { results } = await env.DB.prepare(
-          "SELECT id FROM channels WHERE enabled = 1 AND status = 'live' ORDER BY number",
-        ).all<{ id: string }>();
-        const ids = results.map(({ id }) => id);
-        // Split the catalog across invocations to keep cron CPU work bounded.
-        const batchSize = Math.max(10, Math.ceil(ids.length / 30));
-        const jobs: Promise<void>[] = [];
-        for (let i = 0; i < ids.length; i += batchSize) {
-          jobs.push(ctx.exports.ScheduleWorker.run(ids.slice(i, i + batchSize), controller.scheduledTime));
-        }
+        const [creators, mixes] = await Promise.all([
+          env.DB.prepare("SELECT id FROM channels WHERE enabled = 1 AND status = 'live' ORDER BY number").all<{ id: string }>(),
+          mixChannels(env),
+        ]);
+        const ids = [...creators.results, ...mixes].map(({ id }) => id);
+        const jobs = scheduleBatches(ids).map((batch) =>
+          ctx.exports.ScheduleWorker.run(batch, controller.scheduledTime));
         await Promise.all(jobs);
         return;
       }

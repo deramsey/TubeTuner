@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { WorkerEnv } from '../env';
 import { errorResponse } from '../http';
 import { jsonBody } from './body';
+import { inGenre, minMixChannels, mixIsEligible, VIDEO_DATA_TTL_MS } from '../db/mixes';
 
 const payload = z.strictObject({
   videoId: z.string().regex(/^[A-Za-z0-9_-]{11}$/),
@@ -30,11 +31,18 @@ reportRoutes.post('/report', async (c) => {
       RETURNING count
     `).bind(bucket, windowStart, LIMIT),
     c.env.DB.prepare(`
-      UPDATE videos SET report_count = report_count + 1
-      WHERE id = ? AND eligible = 1 AND channel_id = (
-        SELECT id FROM channels WHERE number = ? AND enabled = 1 AND status = 'live'
+      UPDATE videos SET report_count = report_count + 1,
+        mix_playback_blocked = CASE WHEN report_count = 0 THEN ?6 ELSE MAX(mix_playback_blocked, ?6) END
+      WHERE id = ?1 AND eligible = 1 AND EXISTS (
+        SELECT 1 FROM channels c
+        WHERE c.id = videos.channel_id AND c.enabled = 1 AND c.status = 'live'
+          AND (c.number = ?2 OR (?3 = 1 AND EXISTS (
+            SELECT 1 FROM genres g WHERE g.number_block = ?2 AND ${inGenre('c', 'g.slug')}
+              AND ${mixIsEligible('g', '?4', '?5')}
+          )))
       ) AND changes() = 1
-    `).bind(report.videoId, report.channelNumber),
+    `).bind(report.videoId, report.channelNumber, Number(c.env.FEATURE_MIX_CHANNELS === '1'),
+      minMixChannels(c.env), now - VIDEO_DATA_TTL_MS, Number(report.errorCode === 101 || report.errorCode === 150)),
   ]);
   if (limit.results.length === 0) {
     const response = errorResponse(429, 'REPORT_RATE_LIMITED', 'Too many playback reports');

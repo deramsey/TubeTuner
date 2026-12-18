@@ -173,7 +173,28 @@ Status key: `PASS` (verified in code/spec) · `PENDING` (designed in spec; verif
 
 ---
 
-## 5. Pre-Release Sign-Off Checklist (Phase 4)
+## 5. Mix Channels (v1.5 / D13)
+
+Mix channels (e.g. `100 · Science & Nature Mix`) interleave videos from multiple live creator channels in the same genre on a single deterministic, shared schedule (`MVP.md` §6.4).
+
+### Why Mixes Stay Within Policy
+
+- **Embeds only:** Playback uses the same official YouTube IFrame Player API and single player instance. No video is downloaded, stitched, re-streamed, or transcoded.
+- **Creator attribution outside the player:** Every mix slot carries `creator: { channelId, channelNumber, title }` and displays **"From \<creator\>"** strictly in the Now Bar below the player — never overlaid on the iframe. Native player controls (`controls=1`) and YouTube's built-in title/channel links remain unobstructed.
+- **Accurate branding links:** Derived mixes have `youtubeUrl = ""` (no single YouTube channel represents a mix). The UI must **not** render a channel-level YouTube logo/link for a mix; individual video "Open on YouTube" links and per-creator links remain intact.
+- **No change to data storage / 30-day rule:** Mixes are derived strictly from existing `genres`, `channels`, `channel_genres`, and `eligible = 1` `videos` rows with no new API calls and no new stored YouTube metadata. Mix schedule snapshots inherit the same 48-hour KV TTL and D1 expiration.
+- **Same eligibility & D12 filters:** Only `eligible = 1` videos from enabled `live` creator channels appear in mixes (no `madeForKids`, `ageRestricted`, non-embeddable, Shorts, live/upcoming, or >2h videos).
+
+### Mix-Specific Risks Flagged
+
+| ID | Severity | Topic | Mitigation |
+|---|---|---|---|
+| **R2-mix-a** | **Low–Medium** | **Cross-creator FAST channel optics** | Interleaving multiple creators into one scheduled genre channel resembles a curated FAST/TV channel more closely than a single-creator catalog. Keep mixes 100% free, ad-free, and non-paywalled; never imply creators jointly endorse or sponsor a mix. |
+| **R2-mix-b** | **Low** | **Creator opt-out / frozen mix snapshots** | Disabling or deleting a creator channel removes them from future mix schedules, but a frozen same-day mix snapshot (up to 48h TTL) could still reference their video until it expires unless mix snapshots for that creator's genres are also purged on delete/disable. *(Recommend confirming in `TT-C`/admin delete flow.)* |
+
+---
+
+## 6. Pre-Release Sign-Off Checklist (Phase 4)
 
 - [ ] Playwright bounding-box check confirms **zero overlap** between any CouchWave UI element and the YouTube `<iframe>` across 360 / 768 / 1024 / 1440 / 1920 viewports, in Theater, Now Bar open, Guide open, and Fullscreen states.
 - [ ] Player `<iframe>` never renders smaller than `200×200` CSS px while visible; Guide on 360px phone pauses and hides the player cleanly.
