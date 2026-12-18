@@ -1,6 +1,6 @@
 # TT-C10 Picks backend
 
-Picks use standalone D1 tables and channel numbers 9001–9099. The current UTC date, enabled state, and availability of at least one recently validated video determine public visibility. A list replacement restarts the shared loop at the time of the save. The existing nightly refresh revalidates Picks with the shared YouTube quota ledger.
+Picks use standalone D1 tables and channel numbers 9001–9099. Number 9000 is reserved. The current UTC date, enabled state, and availability of at least one recently validated video determine public visibility. A list replacement restarts the shared loop at the time of the save. The existing nightly refresh revalidates Picks with the shared YouTube quota ledger.
 
 ## Admin API
 
