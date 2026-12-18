@@ -6,11 +6,13 @@ export interface Channel {
   title: string; handle?: string; avatarUrl: string;
   primaryGenre: string; genres: string[]; // genre slugs
   youtubeUrl: string; // https://www.youtube.com/channel/UC… ('' for mixes: UI must not render a YouTube link)
-  kind?: ChannelKind; // absent = 'creator'. 'mix' = derived per-genre channel (MVP §6.4)
+  color?: string;
+  icon?: string;
+  kind?: ChannelKind; // absent = 'creator'
 }
-export type ChannelKind = 'creator' | 'mix';
-/** Source creator of a slot. Present only on mix-channel slots (MVP §6.4). */
-export interface SlotCreator { channelId: string; channelNumber: number; title: string; }
+export type ChannelKind = 'creator' | 'mix' | 'picks';
+/** Source creator on Mix and Picks slots. Picks creators may be outside the lineup. */
+export interface SlotCreator { channelId: string; channelNumber?: number; title: string; }
 export interface Slot { videoId: string; title: string; thumbnailUrl: string; start: number; end: number; creator?: SlotCreator; }
 export interface Lineup { genres: Genre[]; channels: Channel[]; version: string; }
 export interface NowNext { channelNumber: number; now: Slot; next: Slot; }
@@ -26,4 +28,49 @@ export type ChannelStatus = 'pending' | 'live' | 'insufficient' | 'error' | 'dis
 export interface AdminChannel extends Channel {
   enabled: boolean; status: ChannelStatus; eligibleCount: number;
   lastIngestedAt: number | null; excludeSummary: Record<string, number>;
+}
+
+export type PicksVideoReason = 'invalid_url' | 'duplicate' | 'not_found' | 'not_embeddable' | 'live'
+  | 'private' | 'duration_unknown' | 'metadata_expired';
+
+export interface PicksVideo {
+  position: number;
+  videoId: string;
+  title: string | null;
+  durationSec: number | null;
+  thumbnailUrl: string | null;
+  creatorChannelId: string | null;
+  creatorTitle: string | null;
+  embeddable: boolean;
+  checkedAt: number;
+  reason: PicksVideoReason | null;
+}
+
+export interface PicksAdminChannel {
+  id: string;
+  number: number;
+  name: string;
+  color: string;
+  icon: string;
+  enabled: boolean;
+  starts_on: string | null;
+  ends_on: string | null;
+  loop_epoch: number;
+  created_at: number;
+  updated_at: number;
+  active: boolean;
+  videos: PicksVideo[];
+}
+
+export interface PicksVideoResult {
+  input: string;
+  videoId?: string;
+  ok: boolean;
+  reason?: PicksVideoReason;
+}
+
+export interface ReplacePicksVideosResponse {
+  channel: PicksAdminChannel;
+  applied: boolean;
+  results: PicksVideoResult[];
 }

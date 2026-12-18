@@ -98,6 +98,7 @@ export interface RawVideoItem {
     title?: string;
     description?: string;
     thumbnails?: RawThumbnails;
+    channelTitle?: string;
     liveBroadcastContent?: 'none' | 'upcoming' | 'live' | string;
   };
   contentDetails?: {
@@ -169,6 +170,7 @@ export interface YouTubeVideo {
   liveBroadcastContent: string;
   regionAllowed: string[] | null;
   regionBlocked: string[] | null;
+  channelTitle?: string;
   isArchivedLivestream: boolean;
 }
 

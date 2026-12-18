@@ -2,6 +2,7 @@ import type { Channel, Genre } from '../../shared/contract';
 import type { Bindings } from '../env';
 import { DAY_MS } from '../schedule/engine';
 import { liveChannels } from './channels';
+import { livePicks } from './picks';
 
 export const VIDEO_DATA_TTL_MS = 30 * DAY_MS;
 const MIX_PREFIX = 'mix:';
@@ -69,7 +70,10 @@ export async function mixChannels(
   }));
 }
 
-export async function publicChannels(env: CatalogEnv, filter?: ChannelFilter) {
-  const [creators, mixes] = await Promise.all([liveChannels(env.DB, filter), mixChannels(env, filter)]);
-  return [...creators, ...mixes].sort((a, b) => a.number - b.number);
+export async function publicChannels(env: CatalogEnv, filter?: ChannelFilter, now = Date.now()) {
+  const [creators, mixes, picks] = await Promise.all([
+    liveChannels(env.DB, filter), mixChannels(env, filter, now),
+    filter?.genre ? [] : livePicks(env.DB, filter?.numbers, now),
+  ]);
+  return [...creators, ...mixes, ...picks].sort((a, b) => a.number - b.number);
 }
