@@ -160,6 +160,17 @@ body.tv-mode .sleep-control select { min-height: 48px; }
 .mini-guide__channel span { min-width: 0; display: grid; }
 .mini-guide__channel small { overflow: hidden; color: var(--color-muted); text-overflow: ellipsis; white-space: nowrap; }
 .phone-channel-list { display: none; }
+.watch-layout.is-full-guide { height: auto; overflow: visible; display: block; padding: 20px 5% 32px; }
+.is-full-guide .watch-stage { display: grid; grid-template-columns: minmax(200px, 55%) minmax(0, 1fr); align-items: stretch; gap: 16px; }
+.is-full-guide .watch-stage__player { width: 100%; aspect-ratio: 16 / 9; }
+.is-full-guide .player-stage { width: 100%; max-width: 100%; min-width: 0; min-height: 0; }
+.is-full-guide .now-bar-slot { display: block; visibility: visible; }
+.guide-player-info { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 10px; padding: 20px; border: 1px solid var(--color-line); border-radius: var(--radius-card); background: var(--color-surface); }
+.guide-player-info h2, .guide-player-info p { margin: 0; }
+.guide-player-info p { color: var(--color-muted); }
+.guide-player-info .cw-progress { width: 100%; }
+.guide-player-info__channel { color: var(--color-live) !important; }
+.is-full-guide .guide-page { padding: 20px 0 0; }
 .channel-entry { justify-self: start; border: 1px solid var(--color-live); border-radius: 8px; padding: 2px 12px; background: var(--color-elevated); font: 600 24px var(--font-mono); }
 @media (prefers-reduced-motion: reduce) {
   .now-bar-slot, .bar-visible .now-bar-slot, .player-stage { transition: none; }
@@ -212,6 +223,10 @@ body.tv-mode .sleep-control select { min-height: 48px; }
 }
 
 @media (max-width: 767px) {
+  .watch-layout.is-full-guide { padding: 8px; }
+  .is-full-guide .watch-stage { grid-template-columns: minmax(0, 1fr); }
+  .is-full-guide .watch-stage__player { min-height: 0; }
+  .is-full-guide .guide-page { padding: 12px 0 20px; }
   .watch-layout { height: auto; min-height: calc(100dvh - 64px); overflow: visible; display: block; padding: 8px; }
   .watch-stage__player { flex: 0 0 max(200px, calc((100vw - 16px) * 9 / 16)); }
   .now-bar-slot { display: none; transition: none; }

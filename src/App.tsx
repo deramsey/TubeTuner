@@ -23,9 +23,11 @@ export default function App() {
       <AppShell>
         <Suspense fallback={<div className="route-loading" role="status">Loading…</div>}>
           <Routes>
-            <Route path="/" element={<Watch />} />
-            <Route path="/c/:number" element={<Watch />} />
-            <Route path="/guide" element={<Guide />} />
+            <Route element={<Watch />}>
+              <Route index element={null} />
+              <Route path="/c/:number" element={null} />
+              <Route path="/guide" element={<Guide />} />
+            </Route>
             <Route path="/browse" element={<Browse />} />
             <Route path="/channel/:number" element={<ChannelDetail />} />
             <Route path="/about" element={<LegalPage page="about" />} />

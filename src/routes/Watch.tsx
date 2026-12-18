@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Outlet, useLocation, useNavigate, useParams } from 'react-router-dom';
 import type { Lineup, Slot, SlotCreator } from '../../shared/contract';
 import { Button, ChannelBadge, Chip, IconButton, ProgressBar, Toast } from '../components';
 import { ChannelFinder } from '../components/ChannelFinder';
@@ -15,6 +15,7 @@ export default function Watch() {
   const params = useParams();
   const location = useLocation();
   const navigate = useNavigate();
+  const isFullGuide = /^\/guide\/?$/.test(location.pathname);
   const fixtureMode = isFixtureMode();
   const stageRef = useRef<HTMLDivElement>(null);
   const playerRef = useRef<HTMLDivElement>(null);
@@ -66,7 +67,7 @@ export default function Watch() {
   const selectedNumberRef = useRef(selectedNumber);
   const recentsRef = useRef(recents);
   const channel = lineup?.channels.find((item) => item.number === selectedNumber) ?? lineup?.channels[0];
-  useDocumentTitle(onboarded && channel ? channel.title : '');
+  useDocumentTitle(isFullGuide ? 'Guide' : onboarded && channel ? channel.title : '');
   const genre = channel
     ? (lineup?.genres.find((item) => item.slug === channel.primaryGenre) ?? fixtureGenres[0]!)
     : null;
@@ -191,7 +192,6 @@ export default function Watch() {
       ? window.innerHeight - 204
       : window.innerHeight * 0.62 - (phoneLayout ? 224 : 204);
     if (availableWidth < 200 || availableHeight < 200) {
-      engineRef.current?.pause();
       navigate(`/guide${location.search}`);
       return;
     }
@@ -306,6 +306,7 @@ export default function Watch() {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (isFullGuide) return;
       if (event.ctrlKey || event.metaKey || event.altKey) return;
       if (event.target instanceof HTMLElement && (event.target.isContentEditable || event.target.matches('input, textarea'))) return;
       const moveControlFocus = (target: HTMLElement, key: string) => {
@@ -362,6 +363,7 @@ export default function Watch() {
       if (event.key.toLowerCase() === 't') toggleFullscreen();
     };
     const onMouseMove = (event: MouseEvent) => {
+      if (isFullGuide) return;
       if (event.movementX === 0 && event.movementY === 0) return;
       if (event.target instanceof Element && event.target.closest('.player-stage')) return;
       wakeBar();
@@ -380,7 +382,7 @@ export default function Watch() {
     wakeBar();
   };
 
-  if (!onboarded) {
+  if (!onboarded && !isFullGuide) {
     return (
       <section className="tune-splash">
         <div className="tune-splash__glow" aria-hidden="true" />
@@ -414,8 +416,8 @@ export default function Watch() {
   }
 
   return (
-    <section className={`watch-layout ${guideOpen ? 'has-guide' : ''}`}>
-      <h1 className="sr-only">Now Watching: {activeChannel?.title}</h1>
+    <section className={`watch-layout ${guideOpen && !isFullGuide ? 'has-guide' : ''} ${isFullGuide ? 'is-full-guide' : ''}`}>
+      {!isFullGuide && <h1 className="sr-only">Now Watching: {activeChannel?.title}</h1>}
       <div className={`watch-stage ${barVisible || sleepEnded || helpOpen || moreOpen || finderOpen ? 'bar-visible' : ''}`} ref={stageRef} data-testid="watch-stage">
         <div className="watch-stage__player" data-testid="yt-player">
           <div
@@ -428,6 +430,23 @@ export default function Watch() {
           </div>
         </div>
         <div className="now-bar-slot">
+          {isFullGuide ? (
+            <div className="guide-player-info">
+              {activeChannel && <p className="guide-player-info__channel">Channel {activeChannel.number} · {activeChannel.title}</p>}
+              <h2>{activeSlot?.title ?? 'Ready to tune in'}</h2>
+              {activeSlot?.creator && <p>From {activeSlot.creator.title}</p>}
+              {activeSlot && <p>{new Date(activeSlot.start).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} – {new Date(activeSlot.end).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</p>}
+              {activeSlot && <ProgressBar value={progress} label="Program progress" />}
+              {!onboarded && <Button variant="primary" onClick={enterWatch}>Tune In</Button>}
+              {activeChannel && <IconButton label={favorites.includes(activeChannel.number) ? 'Remove favorite' : 'Add favorite'} pressed={favorites.includes(activeChannel.number)} onClick={toggleFavorite}><WatchIcon name="star" filled={favorites.includes(activeChannel.number)} /></IconButton>}
+              {playback?.status === 'blocked-autoplay' && (
+                playback.needsUserPlay
+                  ? <Button variant="primary" onClick={() => engineRef.current?.resume()}>Tap to play</Button>
+                  : <Button variant="secondary" onClick={() => engineRef.current?.setMuted(false)}>Tap for sound</Button>
+              )}
+              {playerError && <p className="inline-error" role="alert">{playerError}</p>}
+            </div>
+          ) : (
           <div
             className="now-bar"
             onFocus={() => { barFocused.current = true; wakeBar(); }}
@@ -525,9 +544,10 @@ export default function Watch() {
               <p>↑/↓ Channel · Digits Tune · / Find · G Guide · F Favorite · S Surprise me · B / Backspace Last channel · Z Sleep timer · L Live · R Start over · T Fullscreen · ? Help</p>
             </div>}
           </div>
+          )}
         </div>
       </div>
-      {!guideOpen && (
+      {!isFullGuide && !guideOpen && (
         <aside className="phone-channel-list" aria-label="Channels">
           <h2>Channels</h2>
           <div className="phone-channel-list__rows">
@@ -539,7 +559,7 @@ export default function Watch() {
           </div>
         </aside>
       )}
-      {guideOpen && (
+      {!isFullGuide && guideOpen && (
         <aside className="mini-guide" aria-label="Guide">
           <div className="mini-guide__header">
             <h2>Guide</h2>
@@ -555,6 +575,7 @@ export default function Watch() {
           ))}
         </aside>
       )}
+      {isFullGuide && <Outlet />}
     </section>
   );
 }
