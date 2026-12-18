@@ -46,3 +46,74 @@ test('TV Guide text and rows are readable and controls fit in two rows', async (
   expect(rows.length).toBeLessThanOrEqual(2);
   await expect(controls.getByRole('button', { name: 'Help' })).toBeVisible();
 });
+
+test('resting pointer does not hold the Now Bar open after tuning in', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-1440', 'The auto-hide regression runs once on desktop.');
+  await page.clock.install();
+  await page.goto('/?fixtures=1');
+  await page.getByRole('button', { name: 'Tune In' }).click();
+  const bar = page.locator('.now-bar');
+  await expect(bar).toBeVisible();
+  const barBox = (await bar.boundingBox())!;
+  await page.mouse.move(barBox.x + 20, barBox.y + 20);
+  await page.clock.runFor(300);
+  const before = (await page.getByTestId('player-stage').boundingBox())!;
+  await page.clock.runFor(3000);
+  const during = (await page.getByTestId('player-stage').boundingBox())!;
+  expect(Math.abs(before.height - during.height)).toBeLessThan(1);
+  await page.clock.runFor(1500);
+  await expect(bar).toBeHidden();
+  expect((await page.getByTestId('player-stage').boundingBox())!.height).toBeGreaterThan(before.height);
+});
+
+test('autoplay start does not resize the player before the idle timeout', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-1440', 'One real-player stub covers autoplay sizing.');
+  const channel = { id: 'one', number: 101, title: 'Test Channel', avatarUrl: '', primaryGenre: 'science', genres: ['science'], youtubeUrl: '' };
+  await page.route('**/api/lineup', (route) => route.fulfill({ json: { version: 'test', genres: [{ slug: 'science', name: 'Science', color: '#22D3EE', icon: 'atom', numberBlock: 100 }], channels: [channel] } }));
+  await page.route('**/api/time', (route) => route.fulfill({ json: { now: Date.now() } }));
+  await page.route('**/api/channels/101/schedule**', (route) => route.fulfill({ json: { channel, slots: [
+    { videoId: 'one', title: 'Current program', thumbnailUrl: '', start: Date.now() - 60000, end: Date.now() + 600000 },
+    { videoId: 'two', title: 'Next program', thumbnailUrl: '', start: Date.now() + 600000, end: Date.now() + 1200000 },
+  ] } }));
+  await page.route('**/iframe_api', (route) => route.fulfill({ contentType: 'text/javascript', body: `
+    window.__started = false;
+    window.YT = { PlayerState: { UNSTARTED: -1, ENDED: 0, PLAYING: 1, PAUSED: 2, BUFFERING: 3, CUED: 5 },
+      Player: function(el, opts) {
+        const frame = document.createElement('iframe'); frame.src = 'about:blank'; frame.style.cssText = 'width:100%;height:100%;border:0'; el.replaceWith(frame);
+        const self = this; let state = -1;
+        this.getIframe = () => frame; this.mute = () => {}; this.unMute = () => {}; this.isMuted = () => false;
+        this.getVolume = () => 100; this.setVolume = () => {}; this.pauseVideo = () => {}; this.seekTo = () => {}; this.stopVideo = () => {};
+        this.loadVideoById = () => { setTimeout(() => { state = 1; window.__started = true; opts.events.onStateChange({target:self, data:1}); }, 1200); };
+        this.playVideo = () => {}; this.getCurrentTime = () => 0; this.getDuration = () => 600; this.getPlayerState = () => state; this.destroy = () => {};
+        queueMicrotask(() => opts.events.onReady({target:self}));
+      }
+    };
+    window.onYouTubeIframeAPIReady && window.onYouTubeIframeAPIReady();
+  ` }));
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Tune In' }).click();
+  await expect(page.locator('.now-bar__title')).toContainText('Current program');
+  await page.waitForTimeout(300);
+  const before = (await page.getByTestId('player-stage').boundingBox())!;
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __started?: boolean }).__started)).toBe(true);
+  const after = (await page.getByTestId('player-stage').boundingBox())!;
+  expect(Math.abs(after.height - before.height)).toBeLessThan(1);
+});
+
+test('route titles, Watch headings, accessible links and icons', async ({ page }) => {
+  await page.goto('/?fixtures=1');
+  await expect(page.locator('.tune-splash h1')).toHaveText('Tune In... Sit Back');
+  await page.getByRole('button', { name: 'Tune In' }).click();
+  await expect(page.locator('h1.sr-only')).toContainText('Now Watching:');
+  await expect(page).toHaveTitle(/ - CouchWave$/);
+  if ((page.viewportSize()?.width ?? 0) < 768) await page.getByRole('button', { name: 'More', exact: true }).click();
+  for (const name of ['Channel up', 'Channel down', 'Add favorite', 'Open guide', 'Mute', 'Toggle fullscreen']) {
+    await expect(page.getByRole('button', { name }).locator('svg')).toBeVisible();
+  }
+  for (const [path, title] of [['guide', 'Guide'], ['browse', 'Browse'], ['channel/101', 'Kurzgesagt'], ['about', 'About'], ['terms', 'Terms'], ['privacy', 'Privacy']]) {
+    await page.goto(`/${path}?fixtures=1`);
+    await expect(page).toHaveTitle(`${title} - CouchWave`);
+  }
+  const targets = await page.locator('.cw-footer a, .cw-shell-header > a').evaluateAll((elements) => elements.map((element) => element.getBoundingClientRect().height));
+  expect(targets.every((height) => height >= 44)).toBe(true);
+});

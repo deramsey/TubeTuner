@@ -2,6 +2,7 @@ import { Link, useLocation } from 'react-router-dom';
 import type { Lineup, NowNext } from '../../shared/contract';
 import { Button, Card, ChannelBadge, ProgressBar } from '../components';
 import { useServerNow } from '../hooks/useServerNow';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useApiResource } from '../lib/api';
 import { fixtureLineup, fixtureSlot, isFixtureMode } from '../lib/fixtures';
 
@@ -11,6 +12,7 @@ function progress(now: NowNext, nowMs: number): number {
 }
 
 export default function Browse() {
+  useDocumentTitle('Browse');
   const location = useLocation();
   const fixtureMode = isFixtureMode();
   const serverTime = useServerNow(fixtureMode);

@@ -4,6 +4,7 @@ import type { Channel, GuideResponse, Lineup, Slot } from '../../shared/contract
 import { Button, ChannelBadge, Chip, Sheet } from '../components';
 import { ChannelFinder } from '../components/ChannelFinder';
 import { useServerNow } from '../hooks/useServerNow';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useApiResource } from '../lib/api';
 import { fixtureGuideChannels, fixtureGuideRows, fixtureLineup, isFixtureMode } from '../lib/fixtures';
 import { readLocal } from '../lib/storage';
@@ -19,6 +20,7 @@ const PERIOD_WIDTH_DESKTOP = 220;
 const PERIOD_WIDTH_MOBILE = 180;
 
 export default function Guide() {
+  useDocumentTitle('Guide');
   const navigate = useNavigate();
   const location = useLocation();
   const fixtureMode = isFixtureMode();

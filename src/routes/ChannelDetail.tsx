@@ -3,6 +3,7 @@ import { useState } from 'react';
 import type { Lineup, ScheduleResponse } from '../../shared/contract';
 import { Button, ChannelBadge, Chip, ProgressBar } from '../components';
 import { useServerNow } from '../hooks/useServerNow';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useApiResource } from '../lib/api';
 import { fixtureLineup, fixtureSlot, isFixtureMode } from '../lib/fixtures';
 import { readLocal, writeLocal } from '../lib/storage';
@@ -17,6 +18,7 @@ export default function ChannelDetail() {
   const lineupResult = useApiResource<Lineup>('/api/lineup', !fixtureMode);
   const lineup = fixtureMode ? fixtureLineup : lineupResult.data;
   const channel = lineup?.channels.find((item) => item.number === number);
+  useDocumentTitle(channel?.title ?? 'Channel');
   const windowFrom = Math.floor(time.now / (5 * 60 * 1000)) * (5 * 60 * 1000);
   const schedulePath = `/api/channels/${encodeURIComponent(String(number))}/schedule?from=${windowFrom}&to=${windowFrom + 12 * 60 * 60 * 1000}`;
   const scheduleResult = useApiResource<ScheduleResponse>(schedulePath, !fixtureMode && time.synced && Number.isSafeInteger(number) && number > 0);
