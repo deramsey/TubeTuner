@@ -9,7 +9,10 @@ export class ApiRequestError extends Error {
 }
 
 async function responseFor(path: string, init: RequestInit = {}): Promise<Response> {
+  // Cloudflare's Browser Cache TTL can stretch our max-age=0 to hours; always revalidate so new
+  // channels show up immediately (the edge cache, keyed by lineup revision, still absorbs the load).
   const response = await fetch(path, {
+    cache: 'no-cache',
     ...init,
     credentials: 'same-origin',
     headers: {
