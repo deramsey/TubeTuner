@@ -309,6 +309,8 @@ export default function Guide() {
                 const rowIndex = startIndex + visibleIndex;
                 const channelGenre = lineup?.genres.find((item) => item.slug === channel.primaryGenre) ?? fixtureLineup.genres[0]!;
                 const rowSelected = guideContext?.selection?.channel.number === channel.number;
+                const rowSlots = slotsFor(channel.number);
+                const nextStart = rowSlots.find((candidate) => candidate.start >= currentTime)?.start;
                 return (
                   <div className={`guide-row ${rowSelected ? 'is-selected' : ''}`} role="row" aria-rowindex={rowIndex + 2} key={channel.id} style={{ transform: `translateY(${rowIndex * rowHeight}px)` }}>
                     <div className="guide-channel-cell" style={channel.kind === 'mix' ? { boxShadow: `inset 3px 0 ${channelGenre.color}` } : undefined} role="rowheader" aria-label={`${channel.title}, channel ${channel.number}`} aria-colindex={1}>
@@ -323,7 +325,7 @@ export default function Guide() {
                         onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); guideContext?.tune(channel.number); } }} />
                     </div>
                     <div className="guide-programs" role="presentation">
-                    {slotsFor(channel.number).map((slot, index) => {
+                    {rowSlots.map((slot, index) => {
                       const col = index + 1;
                       const clippedStart = Math.max(slot.start, from);
                       const clippedEnd = Math.min(slot.end, to);
@@ -340,7 +342,7 @@ export default function Guide() {
                       };
                       return (
                         <button
-                          className={`guide-slot ${isNow ? 'is-now' : ''} ${selected ? 'is-selected' : ''} ${playing ? 'is-playing' : ''} ${slot.end <= currentTime ? 'is-past' : ''} ${width < 64 ? 'guide-slot--sliver' : width <= 120 ? 'guide-slot--compact' : ''}`}
+                          className={`guide-slot ${isNow ? 'is-now' : ''} ${slot.start === nextStart ? 'is-next' : ''} ${selected ? 'is-selected' : ''} ${playing ? 'is-playing' : ''} ${slot.end <= currentTime ? 'is-past' : ''} ${width < 64 ? 'guide-slot--sliver' : width <= 120 ? 'guide-slot--compact' : ''}`}
                           style={style}
                           role="gridcell"
                           aria-colindex={col + 1}

@@ -11,6 +11,7 @@
   --guide-channel-width: 240px;
   --guide-period-width: 300px;
   --guide-row-height: 72px;
+  --guide-line: #3b4560;
 }
 
 * { box-sizing: border-box; }
@@ -234,7 +235,7 @@ body.tv-mode .sleep-control select { min-height: 48px; }
 .guide-viewport { width: calc(var(--guide-channel-width) + 7 * var(--guide-period-width)); }
 .guide-row { position: absolute; left: 0; width: 100%; height: var(--guide-row-height); display: grid; grid-template-columns: var(--guide-channel-width) 1fr; will-change: transform; }
 .guide-now-line { position: absolute; z-index: 2; top: 0; bottom: 0; width: 2px; background: var(--color-live); pointer-events: none; }
-.guide-channel-cell { position: sticky; left: 0; z-index: 2; min-width: 0; border-right: 1px solid var(--color-line); border-bottom: 1px solid var(--color-line); background: var(--color-surface); }
+.guide-channel-cell { position: sticky; left: 0; z-index: 2; min-width: 0; border-right: 1px solid var(--guide-line); border-block: 1px solid var(--guide-line); background: var(--color-surface); }
 .guide-channel-content { height: 100%; min-width: 0; display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: center; gap: 8px; padding: 4px 8px; }
 .guide-channel-button { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: transparent; cursor: pointer; }
 .guide-channel-button:focus-visible, .guide-slot:focus-visible { outline-offset: -4px; }
@@ -243,7 +244,7 @@ body.tv-mode .sleep-control select { min-height: 48px; }
 .guide-channel-cell small { overflow: hidden; color: var(--color-muted); text-overflow: ellipsis; white-space: nowrap; }
 .mix-pill { display: inline-block; margin-right: 4px; border: 1px solid currentColor; border-radius: 4px; padding: 1px 3px; color: var(--color-text); font: 700 11px var(--font-mono); }
 .guide-programs { position: relative; min-width: 0; height: 100%; }
-.guide-slot { position: absolute; top: 0; height: 100%; min-width: 0; display: grid; align-content: center; gap: 4px; border: 0; border-right: 1px solid var(--color-line); border-bottom: 1px solid var(--color-line); padding: 8px 12px; background: var(--color-base); color: var(--color-text); text-align: left; cursor: pointer; }
+.guide-slot { position: absolute; top: 0; height: 100%; min-width: 0; display: grid; align-content: center; gap: 4px; border: 0; border-right: 1px solid var(--guide-line); border-block: 1px solid var(--guide-line); padding: 8px 12px; background: var(--color-base); color: var(--color-text); text-align: left; cursor: pointer; }
 .guide-slot__content { position: sticky; left: calc(var(--guide-channel-width) + 8px); width: min(100%, max(0px, calc(min(var(--slot-end), var(--guide-scroll-left, 0px) + var(--guide-viewport-width, 100vw) - var(--guide-channel-width)) - max(var(--slot-start), var(--guide-scroll-left, 0px)) - 24px))); min-width: 0; display: grid; gap: 4px; }
 .guide-slot__channel { display: none; }
 .guide-slot strong { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; line-height: 1.1; }
@@ -255,10 +256,14 @@ body.tv-mode .sleep-control select { min-height: 48px; }
 .guide-row:has(.guide-slot--sliver:is(:hover, :focus-visible)) { z-index: 2; }
 .guide-slot--sliver:is(:hover, :focus-visible) { z-index: 3; }
 .guide-slot--sliver:is(:hover, :focus-visible)::after { content: attr(data-tooltip); position: absolute; top: 100%; left: 0; z-index: 4; width: max-content; max-width: min(320px, calc(100vw - var(--guide-channel-width) - 24px)); border: 1px solid var(--color-line); border-radius: 6px; padding: 8px; background: var(--color-elevated); color: var(--color-text); white-space: normal; pointer-events: none; }
-.guide-slot.is-now { box-shadow: inset 3px 0 var(--color-live); }
+.guide-slot.is-now { background: color-mix(in srgb, var(--color-live) 16%, var(--color-base)); box-shadow: inset 4px 0 var(--color-live); }
+.guide-slot.is-next { box-shadow: inset 0 0 0 1px var(--color-live), inset 0 0 0 3px var(--color-base), inset 0 0 0 4px var(--color-live); }
 .guide-row.is-selected .guide-channel-cell, .guide-row.is-selected .guide-slot { background: var(--color-elevated); }
-.guide-slot.is-past { color: var(--color-muted); }
-.guide-slot.is-playing { box-shadow: inset 3px 0 var(--color-live), inset 0 -4px var(--color-live); }
+.guide-row.is-selected .guide-slot.is-now { background: color-mix(in srgb, var(--color-live) 24%, var(--color-elevated)); }
+.guide-slot.is-past { background: #06080b; color: var(--color-muted); }
+.guide-slot.is-past strong { font-weight: 500; }
+.guide-slot.is-past:is(:hover, :focus-visible) { background: var(--color-base); color: var(--color-text); }
+.guide-slot.is-playing { box-shadow: inset 4px 0 var(--color-live), inset 0 -4px var(--color-live); }
 .guide-slot.is-selected { outline: 2px solid #9c8cff; outline-offset: -2px; z-index: 1; }
 .guide-slot a { color: inherit; }
 .guide-slot:focus-visible { z-index: 1; }
