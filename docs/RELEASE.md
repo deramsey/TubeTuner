@@ -90,6 +90,16 @@ Create a genre with an unused 100-number block. The block number belongs to its 
 
 Admin writes advance the D1 lineup revision in the same transaction, so subsequent requests bypass prior edge entries. Changes without a revision update may take up to 300 seconds to appear in the lineup API. A page that already loaded its lineup needs a new request or reload. Mix KV stores frozen slots, and genre name, color, and icon edits reuse those slots. Creator membership changes invalidate affected Mix snapshots for today and tomorrow UTC.
 
+### Picks channels
+
+Picks use numbers **9001–9099**. Number 9000 is reserved. Admin creation takes the first free number when one is omitted. An administrator can change the number within the range. Picks numbers cannot overlap creator channels or existing genre blocks.
+
+An enabled Picks channel appears when it has at least one playable video and the current **UTC calendar date** falls within its optional start and end dates, inclusive. Clearing either date removes that limit. At UTC midnight, the public cache uses a new key, so an expired channel disappears without an admin action.
+
+Paste up to 100 YouTube video links or IDs in playback order. The admin response identifies each rejected entry. Saving a replacement keeps the accepted entries in order and restarts the shared loop at the time of the save. A submission with only rejected entries preserves the existing loop. An empty list clears it. Long embeddable videos can play for their full duration. Successful edits change the public cache revision immediately. Normal edge TTLs range from 30 seconds for Now to five minutes for the lineup.
+
+The nightly refresh begins rechecking Picks videos at 25 days using the shared YouTube quota. Unavailable videos leave the loop, and metadata that reaches 30 days without a successful recheck is excluded from playback. A channel with no playable videos stays available in admin.
+
 ### Local cron smoke
 
 Build the Worker and start Wrangler on a loopback address. With the local seed present, an ingest tick can spend YouTube quota if `YOUTUBE_API_KEY` is configured.

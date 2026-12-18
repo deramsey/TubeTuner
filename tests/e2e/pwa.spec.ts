@@ -1,5 +1,9 @@
 import AxeBuilder from '@axe-core/playwright';
+import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
+
+// Read the live cache name from sw.js so a version bump never needs a test edit.
+const cacheName = /const CACHE = '([^']+)'/.exec(readFileSync('public/sw.js', 'utf8'))![1]!;
 
 test('production manifest declares installable icons and metadata', async ({ page, request }) => {
   await page.goto('/');
@@ -62,10 +66,10 @@ test('service worker bypasses API and third parties', async ({ page }) => {
   expect(responses).toEqual({ first: { now: 1 }, second: { now: 2 } });
   expect(apiRequests).toBe(2);
   await expect.poll(() => externalRequests).toBe(1);
-  const cached = await page.evaluate(async () => {
-    const cache = await caches.open('couchwave-static-v1');
+  const cached = await page.evaluate(async (name) => {
+    const cache = await caches.open(name);
     return (await cache.keys()).map((entry) => new URL(entry.url).pathname);
-  });
+  }, cacheName);
   expect(cached).toContain('/offline.html');
   expect(cached).toContain('/icon-192.png');
   expect(cached).not.toContain('/');
@@ -98,7 +102,7 @@ test('activation removes only old CouchWave static caches', async ({ page }) => 
   await page.goto('/');
   await page.evaluate(() => navigator.serviceWorker.ready);
   const keys = await page.evaluate(() => caches.keys());
-  expect(keys).toContain('couchwave-static-v1');
+  expect(keys).toContain(cacheName);
   expect(keys).toContain('unrelated-cache');
   expect(keys).not.toContain('couchwave-static-old');
 });
