@@ -24,10 +24,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   };
 
   const openSearch = () => {
-    navigate({
-      pathname: watching ? location.pathname : savedWatchPath(),
-      search: finderSearch(location.search, watching),
-    }, { replace: watching });
+    // The URL can change before the previous route finishes rendering.
+    const { pathname, search } = window.location;
+    const onWatch = isWatchPath(pathname);
+    navigate({ pathname: onWatch ? pathname : savedWatchPath(), search: finderSearch(search, onWatch) }, { replace: onWatch });
   };
 
   // Channel changes within Watch keep the current scroll position.

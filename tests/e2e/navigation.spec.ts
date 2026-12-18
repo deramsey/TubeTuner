@@ -150,6 +150,7 @@ for (const from of ['/guide', '/browse']) {
     const finder = (await page.getByRole('region', { name: 'Find a channel' }).boundingBox())!;
     expect(finder.y).toBeGreaterThanOrEqual(player.y + player.height - 1);
     await page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('link', { name: 'Guide' }).click();
+    await expect(page.getByRole('heading', { name: 'Guide', exact: true })).toBeVisible();
     await expect(page).toHaveURL(/\/guide\?fixtures=1$/);
     await search.click();
     await expect(input).toBeFocused();
