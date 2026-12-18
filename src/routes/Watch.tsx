@@ -6,6 +6,7 @@ import { ChannelFinder } from '../components/ChannelFinder';
 import { WatchIcon } from '../components/WatchIcon';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useServerNow } from '../hooks/useServerNow';
+import { useWatchFinder } from '../hooks/useWatchFinder';
 import { fixtureGenres, fixtureLineup, fixtureSlot, isFixtureMode } from '../lib/fixtures';
 import { useApiResource } from '../lib/api';
 import { readLocal, writeLocal } from '../lib/storage';
@@ -22,14 +23,14 @@ export default function Watch() {
   const stageRef = useRef<HTMLDivElement>(null);
   const playerRef = useRef<HTMLDivElement>(null);
   const lastFocusedControl = useRef<HTMLElement | null>(null);
-  const finderButtonRef = useRef<HTMLButtonElement>(null);
+  const { finderOpen, finderRequested, finderButtonRef, openFinder, closeFinder } = useWatchFinder();
   const engineRef = useRef<CouchWavePlayerEngine | null>(null);
   const swipeStart = useRef<number | null>(null);
   const idleTimer = useRef<number | null>(null);
   const barFocused = useRef(false);
   const digitTimer = useRef<number | null>(null);
   const sleepEndedRef = useRef(false);
-  const [onboarded, setOnboarded] = useState(() => readLocal('onboarded', false));
+  const [onboarded, setOnboarded] = useState(() => readLocal('onboarded', false) || location.state?.tune === true);
   const [favorites, setFavorites] = useState<number[]>(() => readLocal('favorites', []));
   const [recents, setRecents] = useState<number[]>(() => {
     const saved = readLocal<number[]>('recents', []);
@@ -44,7 +45,6 @@ export default function Watch() {
   const [fixtureStartOver, setFixtureStartOver] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
-  const [finderOpen, setFinderOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [sleepChoice, setSleepChoice] = useState<SleepMinutes>(0);
   const [sleepDeadline, setSleepDeadline] = useState<number | null>(null);
@@ -138,11 +138,6 @@ export default function Watch() {
     const match = window.location.pathname.match(/^\/c\/(\d+)\/?$/);
     const route = match ? Number(match[1]) : null;
     return route !== null && channelNumbers.includes(route) ? route : selectedNumberRef.current;
-  };
-
-  const closeFinder = () => {
-    setFinderOpen(false);
-    requestAnimationFrame(() => finderButtonRef.current?.focus());
   };
 
   const rememberChannel = (number: number, current: number) => {
@@ -266,11 +261,13 @@ export default function Watch() {
   };
 
   useEffect(() => {
-    if (!lineup?.channels.length) return;
+    if (finderRequested || !lineup?.channels.length) return;
     if (lineup.channels.some((item) => item.number === requestedNumber)) return;
     const fallback = lineup.channels[0]!;
     if (params.number) navigate(`/c/${fallback.number}${location.search}`, { replace: true });
-  }, [lineup, location.search, navigate, params.number, requestedNumber]);
+  }, [finderRequested, lineup, location.search, navigate, params.number, requestedNumber]);
+
+  useEffect(() => { if (onboarded) writeLocal('onboarded', true); }, [onboarded]);
 
   useEffect(() => {
     if (!onboarded || !playerReady || fixtureMode || !playerRef.current) return;
@@ -390,7 +387,7 @@ export default function Watch() {
       if (event.key === 'Escape' && guideOpen) { setGuideOpen(false); return; }
       if (event.key === 'Escape' && finderOpen) { closeFinder(); return; }
       if (event.target instanceof HTMLElement && event.target.closest('.channel-finder')) return;
-      if (event.key === '/') { event.preventDefault(); setFinderOpen(true); return; }
+      if (event.key === '/') { event.preventDefault(); openFinder(); return; }
       if (event.key === '[' || event.key === ']') {
         event.preventDefault();
         changeVolume(currentVolume + (event.key === ']' ? 5 : -5));
@@ -444,7 +441,6 @@ export default function Watch() {
 
   const enterWatch = () => {
     setOnboarded(true);
-    writeLocal('onboarded', true);
     wakeBar();
   };
 
@@ -466,6 +462,10 @@ export default function Watch() {
           <Button variant="primary" size="lg" onClick={enterWatch} disabled={!fixtureMode && !lineup?.channels.length}>
             Tune In
           </Button>
+          {finderOpen && <div className="tune-splash__finder">
+            <ChannelFinder channels={channelList} genres={lineup?.genres ?? []} nowPlaying={new Map()}
+              onClose={closeFinder} onTune={(number) => { tune(number); closeFinder(); enterWatch(); }} />
+          </div>}
         </div>
       </section>
     );
@@ -610,7 +610,7 @@ export default function Watch() {
               </label>
               <IconButton label="Toggle fullscreen" onClick={toggleFullscreen}><WatchIcon name="fullscreen" /></IconButton>
               </div>
-              <button className="cw-button cw-button--secondary cw-button--md" ref={finderButtonRef} aria-expanded={finderOpen} onClick={() => finderOpen ? closeFinder() : setFinderOpen(true)}>Find</button>
+              <button className="cw-button cw-button--secondary cw-button--md" ref={finderButtonRef} aria-expanded={finderOpen} onClick={() => finderOpen ? closeFinder() : openFinder()}>Find</button>
               <Button className="watch-controls__desktop-surprise" onClick={surprise} disabled={channelList.length < 2}>Surprise me</Button>
               <div className="watch-controls__secondary" id="watch-secondary-settings">
               <Button onClick={() => { if (previousNumber !== undefined) tune(previousNumber); }} disabled={previousNumber === undefined}>Last channel</Button>

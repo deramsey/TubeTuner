@@ -6,6 +6,7 @@ const DevComponents = lazy(() => import('./routes/DevComponents'));
 const Watch = lazy(() => import('./routes/Watch'));
 const Guide = lazy(() => import('./routes/Guide'));
 const Browse = lazy(() => import('./routes/Browse'));
+const Favorites = lazy(() => import('./routes/Favorites'));
 const ChannelDetail = lazy(() => import('./routes/ChannelDetail'));
 const Admin = lazy(() => import('./routes/Admin'));
 const LegalPage = lazy(() => import('./routes/LegalPage').then((module) => ({ default: module.LegalPage })));
@@ -29,6 +30,7 @@ export default function App() {
               <Route path="/guide" element={<Guide />} />
             </Route>
             <Route path="/browse" element={<Browse />} />
+            <Route path="/favorites" element={<Favorites />} />
             <Route path="/channel/:number" element={<ChannelDetail />} />
             <Route path="/about" element={<LegalPage page="about" />} />
             <Route path="/terms" element={<LegalPage page="terms" />} />
