@@ -6,7 +6,8 @@ test('phone Guide touch scroll keeps the ruler and rows aligned and Now resets b
   await page.goto('/guide?fixtures=1');
   const grid = page.getByRole('grid', { name: 'Channel guide' });
   await expect(grid).toBeVisible();
-  await expect.poll(() => grid.evaluate((element) => element.scrollLeft)).toBe(180);
+  const periodWidth = (await grid.locator('.guide-time-cell').first().boundingBox())!.width;
+  await expect.poll(() => grid.evaluate((element) => element.scrollLeft)).toBe(periodWidth);
   const box = (await grid.boundingBox())!;
   const cdp = await context.newCDPSession(page);
   const y = box.y + 180;
@@ -16,7 +17,7 @@ test('phone Guide touch scroll keeps the ruler and rows aligned and Now resets b
     await page.waitForTimeout(20);
   }
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-  await expect.poll(() => grid.evaluate((element) => element.scrollLeft)).toBeGreaterThan(180);
+  await expect.poll(() => grid.evaluate((element) => element.scrollLeft)).toBeGreaterThan(periodWidth);
   const alignment = await grid.evaluate((element) => {
     const ruler = element.querySelectorAll('.guide-time-cell')[1]!.getBoundingClientRect();
     const programs = element.querySelector<HTMLElement>('.guide-programs')!.getBoundingClientRect();
@@ -37,7 +38,7 @@ test('phone Guide touch scroll keeps the ruler and rows aligned and Now resets b
     requestAnimationFrame(check);
   }));
   await page.getByRole('button', { name: 'Now', exact: true }).click();
-  await expect.poll(() => grid.evaluate((element) => element.scrollLeft)).toBe(180);
+  await expect.poll(() => grid.evaluate((element) => element.scrollLeft)).toBe(periodWidth);
   await expect(grid.locator('[role="rowheader"]').first().locator('button')).toBeVisible();
   const violations = await new AxeBuilder({ page }).withRules(['aria-allowed-role']).analyze();
   expect(violations.violations).toEqual([]);
