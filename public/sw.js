@@ -1,6 +1,6 @@
 /* global self, caches, fetch, URL, Response, console */
 // Bump the version when offline.html, fonts, or icons change.
-const CACHE = 'couchwave-static-v1';
+const CACHE = 'couchwave-static-v2';
 const PREFIX = 'couchwave-static-';
 const OFFLINE = '/offline.html';
 const ICONS = new Set(['/icon-192.png', '/icon-512.png', '/icon-maskable-512.png', '/apple-touch-icon.png', '/favicon.svg', '/favicon.ico']);
