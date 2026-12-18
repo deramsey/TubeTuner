@@ -9,7 +9,7 @@
 | **Product owner** | Derek (final say on scope, naming, and all production deploys) |
 | **Project manager agent** | Claude Code |
 | **Hosting** | Cloudflare Workers (static assets + API + cron), deployed by Derek |
-| **Doc status** | v1.6 — 2026-12-17. This file is the source of truth. Changes go through the PM (Claude Code) and are logged in §17. |
+| **Doc status** | v1.7 — 2026-12-18. This file is the source of truth. Changes go through the PM (Claude Code) and are logged in §17. |
 
 ---
 
@@ -68,6 +68,7 @@ User accounts and cross-device sync · user-created channels · current livestre
 | D12 | **Audience: general / family-friendly adults and teens, never child-directed.** Exclude channels that are child-focused (made for young kids, toy/unboxing-for-kids, nursery, kids' learning) **and channels whose creators or regular on-screen stars are minors** (kid-led channels, family vlogs built around children). Video game channels suitable for all ages are fine. See §5.5. |
 | D13 | **Mix channels (v1.5).** One derived "Mix" channel per genre (number = genre block, e.g. 100), shared schedule drawn fairly from all live creators in that genre. No Everything mix at MVP. See §6.4. |
 | D14 | **Viewer shortcuts (v1.6):** Surprise Me, Last channel, and Sleep timer are client-only, live in the Now Bar (never on or over the player), and write nothing server-side. **Pinned for later by Derek:** an "Everything" Mix and a "Fresh" mix (videos from the last 7 days), and PWA install. Not wanted now: length-based mixes (Quick Bites / Long Haul), "Suggest a channel". |
+| D15 | **PWA, favicon, robots (v1.7):** CouchWave is an installable PWA (manifest, maskable icon, conservative service worker: network-first navigations, caches only fingerprinted assets/fonts/icons, never `/api` or cross-origin; offline page). `robots.txt` disallows `/api/`; `/admin` and `/dev` are `noindex`. Contact email shown on About/Terms/Privacy is assembled at render time (not in HTML). |
 
 ---
 
@@ -805,6 +806,7 @@ Statuses are tracked in `docs/TASKS.md`. Each task gets a branch, and DONE means
 | Date | Version | Change | By |
 |---|---|---|---|
 | 2026-12-17 | 1.0 | Initial MVP spec | Derek + Claude |
+| 2026-12-18 | 1.7 | Recorded D15 (PWA, favicon, robots/noindex, obfuscated contact email). Mixes released after real-data verification. | Derek + PM |
 | 2026-12-17 | 1.6 | Added viewer shortcuts (D14, §7.4): Surprise Me, Last channel, Sleep timer. Backlog pins recorded in §16. | Derek + PM |
 | 2026-12-17 | 1.5 | Added genre Mix channels (D13, §6.4): derived per-genre channels with a fair, shared schedule across creators; contract gains `Channel.kind` and `Slot.creator`. | Derek + PM |
 | 2026-12-17 | 1.4 | Adopted TT-G6 early flags: RMF visibility rule and Error 153 handling in §7.5; player host `www.youtube.com`; free/ad-free guardrail for "independent value" review; creator-removal contact on `/about`. | PM |
