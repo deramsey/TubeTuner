@@ -1,73 +1,51 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { TimeResponse } from '../../shared/contract';
-import { apiJson } from '../lib/api';
+import { ServerClock } from '../player/clock';
 
-export function useServerNow(fixtures: boolean): {
+export function useServerNow(fixtures: boolean, enabled = true): {
   now: number;
   error: Error | null;
   synced: boolean;
   retry: () => void;
+  clock: ServerClock;
 } {
   const [now, setNow] = useState(() => Date.now());
-  const [syncResult, setSyncResult] = useState<{
-    generation: number;
-    offset: number;
-    error: Error | null;
-  } | null>(null);
-  const [generation, setGeneration] = useState(0);
-  const retry = useCallback(() => setGeneration((value) => value + 1), []);
+  const [error, setError] = useState<Error | null>(null);
+  const [clock] = useState(() => new ServerClock({
+    fetchFn: async (input, init) => {
+      try {
+        const response = await fetch(input, init);
+        if (!response.ok) throw new Error(`Could not sync server time (HTTP ${response.status})`);
+        const data = await response.clone().json() as Partial<TimeResponse>;
+        if (typeof data.now !== 'number' || !Number.isFinite(data.now)) throw new Error('The server returned an invalid time');
+        setError(null);
+        return response;
+      } catch (reason) {
+        setError(reason instanceof Error ? reason : new Error('Could not sync server time'));
+        throw reason;
+      }
+    },
+  }));
+  const retry = useCallback(() => {
+    setError(null);
+    void clock.sync();
+  }, [clock]);
 
   useEffect(() => {
-    let active = true;
-    const tick = () => setNow(Date.now());
-    const tickInterval = window.setInterval(tick, 1000);
-    if (fixtures) {
-      return () => {
-        active = false;
-        window.clearInterval(tickInterval);
-      };
-    }
-
-    const sync = async () => {
-      try {
-        const before = Date.now();
-        const response = await apiJson<TimeResponse>('/api/time', { cache: 'no-store' });
-        const roundTrip = Date.now() - before;
-        if (active) {
-          setSyncResult({
-            generation,
-            offset: response.now + roundTrip / 2 - Date.now(),
-            error: null,
-          });
-        }
-      } catch (reason) {
-        if (active) {
-          setSyncResult({
-            generation,
-            offset: 0,
-            error: reason instanceof Error ? reason : new Error('Could not sync server time'),
-          });
-        }
-      }
-    };
-
-    void sync();
-    const interval = window.setInterval(() => { void sync(); }, 10 * 60 * 1000);
-    const onFocus = () => { void sync(); };
-    window.addEventListener('focus', onFocus);
+    if (!enabled) return;
+    const interval = window.setInterval(() => setNow(Date.now()), 1000);
+    if (!fixtures) clock.start();
     return () => {
-      active = false;
       window.clearInterval(interval);
-      window.clearInterval(tickInterval);
-      window.removeEventListener('focus', onFocus);
+      if (!fixtures) clock.stop();
     };
-  }, [fixtures, generation]);
+  }, [clock, enabled, fixtures]);
 
-  const currentSync = syncResult?.generation === generation ? syncResult : null;
   return {
-    now: now + (fixtures ? 0 : (currentSync?.offset ?? 0)),
-    error: fixtures ? null : (currentSync?.error ?? null),
-    synced: fixtures || Boolean(currentSync && !currentSync.error),
+    now: fixtures ? now : now + clock.getOffset(),
+    error: fixtures ? null : error,
+    synced: fixtures || (enabled && clock.isSynced() && !error),
     retry,
+    clock,
   };
 }
