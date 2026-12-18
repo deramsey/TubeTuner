@@ -9,6 +9,8 @@
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   --guide-channel-width: 240px;
+  --guide-period-width: 220px;
+  --guide-row-height: 72px;
 }
 
 * { box-sizing: border-box; }
@@ -83,7 +85,7 @@ img { display: block; max-width: 100%; }
 .gallery__stack { display: grid; gap: 10px; }
 
 @media (max-width: 767px) {
-  :root { --guide-channel-width: 180px; }
+  :root { --guide-channel-width: 80px; --guide-period-width: 180px; --guide-row-height: 124px; }
   .cw-shell-header { height: 64px; padding-inline: 16px; }
   .cw-shell-main { min-height: calc(100dvh - 64px); }
   .cw-shell-nav a { padding-inline: 10px; }
@@ -167,20 +169,25 @@ body.tv-mode .sleep-control select { min-height: 48px; }
 .guide-header h1 { margin: 2px 0 0; font: 700 38px var(--font-display); }
 .guide-now { min-width: 64px; height: 44px; border: 1px solid var(--color-live); border-radius: 10px; background: rgb(46 229 157 / 10%); color: var(--color-live); cursor: pointer; }
 .guide-chips { display: flex; gap: 8px; overflow-x: auto; padding: 16px 0; }
+.guide-chips .cw-chip { flex-shrink: 0; white-space: nowrap; }
 .guide-grid-shell { height: calc(100dvh - 220px); min-height: 420px; overflow: hidden; border: 1px solid var(--color-line); border-radius: var(--radius-card); background: var(--color-surface); }
-.guide-grid { height: 100%; overflow-x: auto; }
-.guide-time-header { position: sticky; top: 0; z-index: 3; height: 48px; display: grid; grid-template-columns: var(--guide-channel-width) repeat(7, 220px); border-bottom: 1px solid var(--color-line); background: var(--color-elevated); }
+.guide-grid { height: 100%; overflow: auto; overscroll-behavior: contain; }
+.guide-time-header { position: sticky; top: 0; z-index: 3; width: calc(var(--guide-channel-width) + 7 * var(--guide-period-width)); height: 48px; display: grid; grid-template-columns: var(--guide-channel-width) repeat(7, var(--guide-period-width)); border-bottom: 1px solid var(--color-line); background: var(--color-elevated); }
 .guide-channel-column { position: sticky; left: 0; z-index: 4; display: flex; align-items: center; border-right: 1px solid var(--color-line); padding: 0 16px; background: var(--color-elevated); }
 .guide-time-cell { display: flex; align-items: center; border-right: 1px solid var(--color-line); padding: 0 12px; color: var(--color-muted); font: 600 12px var(--font-mono); }
-.guide-viewport { width: calc(var(--guide-channel-width) + 1540px); height: calc(100% - 48px); overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }
-.guide-row { position: absolute; left: 0; width: 1780px; height: 72px; display: grid; grid-template-columns: 240px repeat(7, 220px); will-change: transform; }
+.guide-viewport { width: calc(var(--guide-channel-width) + 7 * var(--guide-period-width)); }
+.guide-row { position: absolute; left: 0; width: 100%; height: var(--guide-row-height); display: grid; grid-template-columns: var(--guide-channel-width) repeat(7, var(--guide-period-width)); will-change: transform; }
 .guide-now-line { position: absolute; z-index: 2; top: 0; bottom: 0; width: 2px; background: var(--color-live); pointer-events: none; }
-.guide-channel-cell { position: sticky; left: var(--guide-scroll-left, 0px); z-index: 2; min-width: 0; display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: center; gap: 8px; border: 0; border-right: 1px solid var(--color-line); border-bottom: 1px solid var(--color-line); padding: 4px 8px; background: var(--color-surface); color: var(--color-text); text-align: left; cursor: pointer; }
+.guide-channel-cell { position: sticky; left: 0; z-index: 2; min-width: 0; border-right: 1px solid var(--color-line); border-bottom: 1px solid var(--color-line); background: var(--color-surface); }
+.guide-channel-content { height: 100%; min-width: 0; display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: center; gap: 8px; padding: 4px 8px; }
+.guide-channel-button { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: transparent; cursor: pointer; }
+.guide-channel-button:focus-visible, .guide-slot:focus-visible { outline-offset: -4px; }
 .guide-channel-cell span { min-width: 0; display: grid; }
 .guide-channel-cell strong { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; line-height: 1.1; }
 .guide-channel-cell small { overflow: hidden; color: var(--color-muted); text-overflow: ellipsis; white-space: nowrap; }
 .mix-pill { display: inline-block; margin-right: 4px; border: 1px solid currentColor; border-radius: 4px; padding: 1px 3px; color: var(--color-text); font: 700 9px var(--font-mono); }
 .guide-slot { min-width: 0; display: grid; align-content: center; gap: 4px; border: 0; border-right: 1px solid var(--color-line); border-bottom: 1px solid var(--color-line); padding: 8px 12px; background: var(--color-base); color: var(--color-text); text-align: left; cursor: pointer; }
+.guide-slot__channel { display: none; }
 .guide-slot strong { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; line-height: 1.1; }
 .guide-slot small { overflow: hidden; color: var(--color-muted); text-overflow: ellipsis; white-space: nowrap; }
 .guide-slot.is-now { box-shadow: inset 3px 0 var(--color-live); }
@@ -215,11 +222,10 @@ body.tv-mode .sleep-control select { min-height: 48px; }
   .mini-guide { max-height: 38dvh; margin-top: 12px; }
   .guide-page { min-height: calc(100dvh - 64px); padding: 12px 8px 20px; }
   .guide-grid-shell { height: calc(100dvh - 208px); min-height: 380px; }
-  .guide-time-header { grid-template-columns: var(--guide-channel-width) repeat(7, 180px); }
-  .guide-viewport { width: calc(var(--guide-channel-width) + 1260px); }
-  .guide-channel-column { width: 180px; }
-  .guide-row { width: 1440px; grid-template-columns: 180px repeat(7, 180px); }
-  .guide-channel-cell { grid-template-columns: 58px minmax(0, 1fr); }
+  .guide-channel-column { padding-inline: 8px; }
+  .guide-channel-content { grid-template-columns: 1fr; justify-items: center; }
+  .guide-channel-name { display: none !important; }
+  .guide-slot__channel { display: block; overflow: hidden; color: var(--color-muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 }
 
 .route-error, .empty-state { width: min(680px, calc(100% - 32px)); margin: 40px auto; border: 1px solid var(--color-line); border-radius: var(--radius-card); padding: 24px; background: var(--color-surface); text-align: center; }
@@ -367,3 +373,12 @@ body.tv-mode .sleep-control select { min-height: 48px; }
   .admin-form-grid { grid-template-columns: 1fr; }
   .quota-card__top { align-items: flex-start; flex-direction: column; }
 }
+
+body.tv-mode { --guide-channel-width: 296px; --guide-row-height: 144px; }
+body.tv-mode :is(.guide-header__kicker, .guide-time-cell, .tune-splash__eyebrow, .live-pill, .mix-pill, .now-bar__next, .channel-number, .cw-channel-badge__number, .channel-finder__count, small) { font-size: 24px; }
+body.tv-mode :is(.browse-shelf > header h2, .browse-shelf > header > span:last-child, .browse-card__youtube, .schedule-item__time, .cw-card h2, .mix-creators h2, .legal-page h2, .phone-channel-list h2, .legal-page p, .legal-page li, .cw-wordmark, .cw-icon-button) { font-size: 24px; }
+body.tv-mode .cw-channel-badge__number { min-width: 40px; height: auto; min-height: 30px; }
+body.tv-mode .now-bar__next strong { max-width: 420px; }
+body.tv-mode .now-bar { grid-template-columns: 64px minmax(200px, 1fr) minmax(0, 1100px); }
+body.tv-mode .watch-controls { max-width: none; gap: 4px; }
+body.tv-mode .watch-controls .cw-button { padding-inline: 8px; }
