@@ -12,8 +12,8 @@ export function navigationSearch(search: string) {
   return remaining ? `?${remaining}` : '';
 }
 
-export function finderSearch(search: string) {
+export function finderSearch(search: string, toggle: boolean) {
   const params = new URLSearchParams(search);
-  params.set('find', '1');
+  params.set('find', toggle ? 'toggle' : '1');
   return `?${params}`;
 }

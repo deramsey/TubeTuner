@@ -26,7 +26,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const openSearch = () => {
     navigate({
       pathname: watching ? location.pathname : savedWatchPath(),
-      search: finderSearch(location.search),
+      search: finderSearch(location.search, watching),
     }, { replace: watching });
   };
 
