@@ -2,7 +2,13 @@ import type { ReactNode } from 'react';
 
 type LegalPageKind = 'about' | 'terms' | 'privacy';
 
-const contact = 'couchwave@deramcreative.com';
+// Assembled at render time: the app is client-rendered, so the address is not in the served HTML,
+// and it is not one string in the bundle (keeps simple scrapers from harvesting it).
+const CONTACT_PARTS = ['couchwave', 'deramcreative', 'com'];
+function ContactEmail() {
+  const email = `${CONTACT_PARTS[0]}@${CONTACT_PARTS[1]}.${CONTACT_PARTS[2]}`;
+  return <a href={`mailto:${email}`}>{email}</a>;
+}
 
 function CopyLink({ href, children }: { href: string; children: ReactNode }) {
   return <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>;
@@ -17,7 +23,7 @@ export function LegalPage({ page }: { page: LegalPageKind }) {
         <p><strong>CouchWave</strong> (<em>“Tune In... Sit Back”</em>) is a free, lean-back guide for watching curated YouTube creator channels on a shared schedule.</p>
         <p>All videos are streamed directly from YouTube through the official YouTube embedded player. CouchWave does not host, download, modify, or re-stream any video content, and does not place ads over or alongside playback. Every channel and video belongs to its respective creator.</p>
         <p><strong>CouchWave is not affiliated with, endorsed by, or sponsored by YouTube or Google LLC.</strong></p>
-        <p>Are you a creator who would like your channel added, updated, or removed from the CouchWave guide? Contact us at <a href={`mailto:${contact}`}>{contact}</a> and we will update or remove your listing promptly.</p>
+        <p>Are you a creator who would like your channel added, updated, or removed from the CouchWave guide? Contact us at <ContactEmail /> and we will update or remove your listing promptly.</p>
       </article>
     );
   }
@@ -61,7 +67,7 @@ export function LegalPage({ page }: { page: LegalPageKind }) {
       <h2>Children's Privacy</h2>
       <p>CouchWave is intended for general audiences and is not directed to children under 13. We exclude YouTube channels and videos designated as “Made for Kids” as well as child-focused channels.</p>
       <h2>Contact</h2>
-      <p>For privacy questions or requests, contact <a href={`mailto:${contact}`}>{contact}</a>.</p>
+      <p>For privacy questions or requests, contact <ContactEmail />.</p>
     </article>
   );
 }
