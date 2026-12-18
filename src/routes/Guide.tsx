@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import type { GuideResponse, Lineup } from '../../shared/contract';
 import { Button, ChannelBadge, Chip } from '../components';
@@ -16,8 +16,8 @@ const PERIOD_COUNT = 7;
 const PERIOD_MS = 30 * 60 * 1000;
 const WINDOW_START_MS = 30 * 60 * 1000;
 const WINDOW_END_MS = 3 * 60 * 60 * 1000;
-const PERIOD_WIDTH_DESKTOP = 220;
-const PERIOD_WIDTH_MOBILE = 180;
+const PERIOD_WIDTH_DESKTOP = 300;
+const PERIOD_WIDTH_MOBILE = 220;
 
 export default function Guide() {
   useDocumentTitle('Guide');
@@ -82,6 +82,16 @@ export default function Guide() {
       .filter((slot) => slot.end > from && slot.start < to && slot.end > slot.start)
       .slice().sort((a, b) => a.start - b.start)]));
   }, [channels, fixtureMode, from, guideResult.data, to]);
+
+  useEffect(() => {
+    const grid = gridRef.current;
+    if (!grid) return;
+    const observer = new ResizeObserver(() => {
+      grid.style.setProperty('--guide-viewport-width', `${grid.clientWidth}px`);
+    });
+    observer.observe(grid);
+    return () => observer.disconnect();
+  }, [channels.length]);
   const startIndex = Math.max(0, Math.floor(scrollTop / rowHeight) - 4);
   const visibleCount = Math.ceil(viewportHeight / rowHeight) + 8;
   const visibleChannels = channels.slice(startIndex, startIndex + visibleCount);
@@ -278,13 +288,19 @@ export default function Guide() {
                       const isNow = currentTime >= slot.start && currentTime < slot.end;
                       const startTime = new Date(slot.start).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
                       const credit = channel.kind === 'mix' && slot.creator ? `From ${slot.creator.title}` : '';
+                      const label = [`${channel.title}${channel.kind === 'mix' ? ' · MIX' : ''}`, slot.title, credit, `${isNow ? 'Live · ' : ''}${startTime}`].filter(Boolean).join(' ');
+                      const style: CSSProperties & { '--slot-start': string; '--slot-end': string } = {
+                        left, width, '--slot-start': `${left}px`, '--slot-end': `${left + width}px`,
+                      };
                       return (
                         <button
-                          className={`guide-slot ${isNow ? 'is-now' : ''} ${width < 90 ? 'guide-slot--compact' : ''}`}
-                          style={{ left, width }}
+                          className={`guide-slot ${isNow ? 'is-now' : ''} ${width < 64 ? 'guide-slot--sliver' : width <= 120 ? 'guide-slot--compact' : ''}`}
+                          style={style}
                           role="gridcell"
                           aria-colindex={col + 1}
-                          aria-label={[`${channel.title}${channel.kind === 'mix' ? ' · MIX' : ''}`, slot.title, credit, `${isNow ? 'Live · ' : ''}${startTime}`].filter(Boolean).join(' ')}
+                          aria-label={label}
+                          title={width < 64 ? label : undefined}
+                          data-tooltip={width < 64 ? label : undefined}
                           data-row={rowIndex}
                           data-col={col}
                           tabIndex={focusCell.row === rowIndex && focusCell.col === col ? 0 : -1}

@@ -76,7 +76,8 @@ test('Guide wraps program titles, shows Mix creator and Now returns to live', as
   const previous = await grid.evaluate((element) => element.scrollLeft);
   expect(previous).toBeGreaterThan(0);
   await page.getByRole('button', { name: 'Now', exact: true }).click();
-  await expect.poll(() => grid.evaluate((element) => element.scrollLeft)).toBe(Math.min(previous, test.info().project.name === 'phone-360' ? 180 : 220));
+  const periodWidth = (await grid.locator('.guide-time-cell').first().boundingBox())!.width;
+  await expect.poll(() => grid.evaluate((element) => element.scrollLeft)).toBe(Math.min(previous, periodWidth));
   const lastCell = grid.locator('[data-row="0"][data-col="7"]');
   await lastCell.focus();
   await grid.evaluate((element) => { element.scrollLeft = 0; });
