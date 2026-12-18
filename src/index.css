@@ -9,7 +9,7 @@
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   --guide-channel-width: 240px;
-  --guide-period-width: 220px;
+  --guide-period-width: 300px;
   --guide-row-height: 72px;
 }
 
@@ -87,7 +87,7 @@ img { display: block; max-width: 100%; }
 .gallery__stack { display: grid; gap: 10px; }
 
 @media (max-width: 767px) {
-  :root { --guide-channel-width: 80px; --guide-period-width: 180px; --guide-row-height: 124px; }
+  :root { --guide-channel-width: 80px; --guide-period-width: 220px; --guide-row-height: 124px; }
   .cw-shell-header { height: 64px; padding-inline: 16px; }
   .cw-shell-main { min-height: calc(100dvh - 64px); }
   .cw-shell-nav a { padding-inline: 10px; }
@@ -192,13 +192,17 @@ body.tv-mode .sleep-control select { min-height: 48px; }
 .mix-pill { display: inline-block; margin-right: 4px; border: 1px solid currentColor; border-radius: 4px; padding: 1px 3px; color: var(--color-text); font: 700 11px var(--font-mono); }
 .guide-programs { position: relative; min-width: 0; height: 100%; }
 .guide-slot { position: absolute; top: 0; height: 100%; min-width: 0; display: grid; align-content: center; gap: 4px; border: 0; border-right: 1px solid var(--color-line); border-bottom: 1px solid var(--color-line); padding: 8px 12px; background: var(--color-base); color: var(--color-text); text-align: left; cursor: pointer; }
-.guide-slot__content { position: sticky; left: calc(var(--guide-channel-width) + 8px); width: min(100%, calc(100vw - var(--guide-channel-width) - 48px)); min-width: 0; display: grid; gap: 4px; }
+.guide-slot__content { position: sticky; left: calc(var(--guide-channel-width) + 8px); width: min(100%, max(0px, calc(min(var(--slot-end), var(--guide-scroll-left, 0px) + var(--guide-viewport-width, 100vw) - var(--guide-channel-width)) - max(var(--slot-start), var(--guide-scroll-left, 0px)) - 24px))); min-width: 0; display: grid; gap: 4px; }
 .guide-slot__channel { display: none; }
 .guide-slot strong { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; line-height: 1.1; }
 .guide-slot small { overflow: hidden; color: var(--color-muted); text-overflow: ellipsis; white-space: nowrap; }
-.guide-slot--compact { padding-inline: 4px; }
+.guide-slot--compact, .guide-slot--sliver { padding-inline: 4px; }
+.guide-slot--sliver .guide-slot__content { display: none; }
 .guide-slot--compact .guide-slot__channel, .guide-slot--compact small { display: none; }
 .guide-slot--compact strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.guide-row:has(.guide-slot--sliver:is(:hover, :focus-visible)) { z-index: 2; }
+.guide-slot--sliver:is(:hover, :focus-visible) { z-index: 3; }
+.guide-slot--sliver:is(:hover, :focus-visible)::after { content: attr(data-tooltip); position: absolute; top: 100%; left: 0; z-index: 4; width: max-content; max-width: min(320px, calc(100vw - var(--guide-channel-width) - 24px)); border: 1px solid var(--color-line); border-radius: 6px; padding: 8px; background: var(--color-elevated); color: var(--color-text); white-space: normal; pointer-events: none; }
 .guide-slot.is-now { box-shadow: inset 3px 0 var(--color-live); }
 .guide-slot a { color: inherit; }
 .guide-slot:focus-visible { z-index: 1; }

@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 const now = Date.parse('2025-01-01T12:00:00Z');
 const minute = 60_000;
-const channels = [100, 101, 102].map((number) => ({
+const channels = [100, 101, 102, 103].map((number) => ({
   id: `channel-${number}`, number, title: number === 100 ? 'Science Mix' : `Channel ${number}`,
   kind: number === 100 ? 'mix' : 'creator', avatarUrl: '', primaryGenre: 'science',
   genres: ['science'], youtubeUrl: '',
@@ -35,6 +35,8 @@ async function setup(page: Page) {
     { channelNumber: 102, slots: [
       slot('Third earlier', -30, 40), slot('Third overlapping', 40, 100), slot('Third later', 100, 180),
     ] },
+    { channelNumber: 103, slots: Array.from({ length: 53 }, (_, index) =>
+      slot(`Four-minute program ${index + 1}`, -30 + index * 4, -26 + index * 4, true)) },
   ] } }));
   await page.goto('/guide');
   await expect(page.getByRole('gridcell', { name: /Long live program/ })).toHaveCount(1);
@@ -57,9 +59,46 @@ test('program durations and clipped edges use the shared timeline', async ({ pag
   expect((await box(future)).width).toBeCloseTo(rulerWidth * 3, 0);
   await expect(past).toHaveClass(/guide-slot--compact/);
   await expect(past).toHaveAccessibleName(/Past edge/);
+  await page.getByRole('grid', { name: 'Channel guide' }).evaluate((element) => { element.scrollLeft = 0; });
+  await expect(past.locator('strong')).toBeVisible();
+  await expect(past.locator('small').last()).toBeHidden();
   await expect(long).toContainText('From The Creator');
   const violations = await new AxeBuilder({ page }).analyze();
   expect(violations.violations).toEqual([]);
+});
+
+test('short programs stay legible and partially scrolled titles remain visible', async ({ page }) => {
+  await setup(page);
+  const sliver = page.getByRole('gridcell', { name: /Four-minute program 10/ });
+  await expect(sliver).toHaveClass(/guide-slot--sliver/);
+  await expect(sliver.locator('.guide-slot__content')).toBeHidden();
+  await expect(sliver).toHaveAttribute('title', /Four-minute program 10/);
+  await sliver.focus();
+  await expect(sliver).toBeFocused();
+  const tooltip = await sliver.evaluate((element) => getComputedStyle(element, '::after').content);
+  expect(tooltip).toContain('Four-minute program 10');
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('gridcell', { name: /Four-minute program 11/ })).toBeFocused();
+  const slivers = await page.locator('.guide-row').nth(3).locator('.guide-slot').evaluateAll((elements) =>
+    elements.map((element) => ({
+      width: element.getBoundingClientRect().width,
+      contentVisible: getComputedStyle(element.querySelector('.guide-slot__content')!).display !== 'none',
+    })));
+  expect(slivers.every(({ width, contentVisible }) => width < 64 && !contentVisible)).toBe(true);
+
+  const grid = page.getByRole('grid', { name: 'Channel guide' });
+  const periodWidth = (await grid.locator('.guide-time-cell').first().boundingBox())!.width;
+  await grid.evaluate((element, width) => { element.scrollLeft = width * 1.8; }, periodWidth);
+  const long = page.getByRole('gridcell', { name: /Long live program/ });
+  await expect.poll(() => long.evaluate((element) => {
+    const gridElement = element.closest('.guide-grid')!;
+    const gridRect = gridElement.getBoundingClientRect();
+    const channelWidth = gridElement.querySelector('.guide-channel-column')!.getBoundingClientRect().width;
+    const cell = element.getBoundingClientRect();
+    const text = element.querySelector('strong')!.getBoundingClientRect();
+    return text.width > 40 && text.left >= gridRect.left + channelWidth - 1
+      && text.right <= Math.min(cell.right, gridRect.right) + 1;
+  })).toBe(true);
 });
 
 test('arrows move between programs and preserve time across rows', async ({ page }) => {
